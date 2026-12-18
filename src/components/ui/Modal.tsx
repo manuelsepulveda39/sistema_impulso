@@ -7,10 +7,13 @@ interface ModalProps {
   children: ReactNode;
   onClose: () => void;
   actions?: ReactNode;
+  size?: 'sm' | 'md' | 'lg';
 }
 
+const WIDTH = { sm: 'w-[min(92vw,400px)]', md: 'w-[min(94vw,560px)]', lg: 'w-[min(96vw,760px)]' } as const;
+
 /** Modal accesible basado en <dialog> nativo (foco atrapado y Escape gratis). */
-export function Modal({ open, title, children, onClose, actions }: ModalProps) {
+export function Modal({ open, title, children, onClose, actions, size = 'sm' }: ModalProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
 
@@ -30,7 +33,7 @@ export function Modal({ open, title, children, onClose, actions }: ModalProps) {
         e.preventDefault();
         onClose();
       }}
-      className="m-auto w-[min(92vw,400px)] rounded-3xl bg-impulso-purple-dark p-0 text-white shadow-card backdrop:bg-black/60"
+      className={`m-auto ${WIDTH[size]} max-h-[92dvh] overflow-y-auto rounded-3xl bg-impulso-purple-dark p-0 text-white shadow-card backdrop:bg-black/60`}
     >
       <div className="space-y-4 p-6">
         <h2 id={titleId} className="font-display text-xl uppercase">
@@ -50,6 +53,7 @@ interface ConfirmDialogProps {
   confirmLabel: string;
   cancelLabel?: string;
   loading?: boolean;
+  tone?: 'orange' | 'danger';
   onConfirm: () => void;
   onCancel: () => void;
 }
@@ -61,6 +65,7 @@ export function ConfirmDialog({
   confirmLabel,
   cancelLabel = 'Cancelar',
   loading,
+  tone = 'orange',
   onConfirm,
   onCancel,
 }: ConfirmDialogProps) {
@@ -74,7 +79,7 @@ export function ConfirmDialog({
           <Button variant="ghost" size="md" onClick={onCancel} disabled={loading}>
             {cancelLabel}
           </Button>
-          <Button variant="orange" size="md" onClick={onConfirm} loading={loading}>
+          <Button variant={tone} size="md" onClick={onConfirm} loading={loading}>
             {confirmLabel}
           </Button>
         </>

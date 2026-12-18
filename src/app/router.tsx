@@ -5,9 +5,9 @@ import { NotFoundPage } from './NotFoundPage';
 import { RouteFallback } from './RouteFallback';
 
 /**
- * Rutas (ARCHITECTURE.md §6). Las de votante comparten MobileVoterLayout.
- * Inicio va en el paquete principal (primera pintura rápida con datos móviles); el resto se
- * carga bajo demanda, así el cliente Supabase no bloquea la pantalla de inicio.
+ * Rutas (ARCHITECTURE.md §6). Inicio va en el paquete principal; el resto se carga bajo
+ * demanda. El panel /admin (y su cliente Supabase con sesión) vive en chunks propios que
+ * los votantes nunca descargan.
  */
 export const router = createBrowserRouter([
   {
@@ -29,14 +29,31 @@ export const router = createBrowserRouter([
       { path: '*', element: <NotFoundPage /> },
     ],
   },
-  // Fase 3: placeholders (tendrán layouts propios: AdminDesktopLayout / ProjectionLayout).
+
+  // Panel de administración (desktop-first, Supabase Auth + admin_users)
   {
-    path: '/admin/*',
-    lazy: () => import('@/features/admin/pages/AdminPlaceholderPage').then((m) => ({ Component: m.AdminPlaceholderPage })),
+    path: '/admin',
+    hydrateFallbackElement: <RouteFallback />,
+    lazy: () => import('@/features/admin/auth/AdminRoot').then((m) => ({ Component: m.AdminRoot })),
+    children: [
+      { path: 'login', lazy: () => import('@/features/admin/pages/AdminLoginPage').then((m) => ({ Component: m.AdminLoginPage })) },
+      {
+        lazy: () => import('@/features/admin/auth/AdminRoot').then((m) => ({ Component: m.AdminGate })),
+        children: [
+          { index: true, lazy: () => import('@/features/admin/pages/LiveControlPage').then((m) => ({ Component: m.LiveControlPage })) },
+          { path: 'preguntas', lazy: () => import('@/features/admin/pages/QuestionsPage').then((m) => ({ Component: m.QuestionsPage })) },
+          { path: 'grupos', lazy: () => import('@/features/admin/pages/GroupsPage').then((m) => ({ Component: m.GroupsPage })) },
+          { path: 'orden-del-dia', lazy: () => import('@/features/admin/pages/AgendaAdminPage').then((m) => ({ Component: m.AgendaAdminPage })) },
+          { path: '*', lazy: () => import('@/features/admin/pages/LiveControlPage').then((m) => ({ Component: m.LiveControlPage })) },
+        ],
+      },
+    ],
   },
+
+  // Proyección 16:9 (solo lectura, sin login)
   {
     path: '/proyeccion',
-    lazy: () =>
-      import('@/features/projection/pages/ProjectionPlaceholderPage').then((m) => ({ Component: m.ProjectionPlaceholderPage })),
+    hydrateFallbackElement: <RouteFallback />,
+    lazy: () => import('@/features/projection/pages/ProjectionPage').then((m) => ({ Component: m.ProjectionPage })),
   },
 ]);

@@ -7,7 +7,7 @@
 | Sistema | Sistema IMPULSO |
 | Evento | Asamblea Nacional de Juventudes Scout — Scouts de Colombia / Red de Jóvenes - Scouts de Colombia |
 | Equipo | Comisión Regional de Proyectos — Región Antioquia Scout 2026 |
-| Fase actual | **Fase 2 — MVP votantes** (implementada; pendiente de prueba manual en celulares) → siguiente: **Fase 3 — `/admin` y `/proyeccion`** |
+| Fase actual | **Fase 3 — `/admin` y `/proyeccion`** (implementada y probada contra la nube; pendiente prueba manual en navegador/proyector) → siguiente: **Fase 4 — prueba de estrés + hosting** |
 | Presupuesto de infraestructura | **$0 USD** (planes gratuitos que no entren en suspensión durante el evento) |
 | Zona horaria de referencia | `America/Bogota` (UTC−5). La base de datos guarda todo en `timestamptz` (UTC). |
 
@@ -207,7 +207,7 @@ features/<feature>/
 | Modo | Rutas | Enfoque | Layout |
 |---|---|---|---|
 | **Votantes** | `/`, `/votar`, `/resultados`, `/orden-del-dia`, `/pedir-la-palabra`, `/banco-proyectos` | **Mobile-first**. En computador se presenta como columna centrada (máx. ~480 px) sobre el fondo morado, conservando la identidad visual. | `MobileVoterLayout` |
-| **Administrador** | `/admin/login`, `/admin` (resumen), `/admin/agenda`, `/admin/grupos`, `/admin/preguntas`, `/admin/preguntas/:id`, `/admin/monitor`, `/admin/palabra` (F5), `/admin/proyectos` (F5) | **Desktop-first**: barra lateral, tablas de datos, modales ágiles, controles en vivo. Usable en tablet; no optimizado para celular. | `AdminDesktopLayout` |
+| **Administrador** | `/admin/login`, `/admin` (resumen), `/admin/agenda`, `/admin/grupos`, `/admin/preguntas`, `/admin/preguntas/:id`, `/admin` (Control en vivo), `/admin/palabra` (F5), `/admin/proyectos` (F5) | **Desktop-first**: barra lateral, tablas de datos, modales ágiles, controles en vivo. Usable en tablet; no optimizado para celular. | `AdminDesktopLayout` |
 | **Proyección** | `/proyeccion` (opcional `/proyeccion/:questionId`) | **16:9 panorámico**, solo lectura, tipografía gigante, sin interacción. Pensado para 1920×1080 y escalado con unidades `vw`/`vh`. | `ProjectionLayout` |
 
 - `/admin` y `/proyeccion` se cargan con `React.lazy` para no aumentar el bundle del votante.
@@ -682,7 +682,7 @@ Garantías finales a nivel de BD, independientes de la lógica: `UNIQUE (questio
 |---|---|---|---|
 | Votantes (celulares) | **Polling** de `get_results_summary` / `get_voter_context` | 5–10 s con *jitter* aleatorio, solo con la pestaña visible (Page Visibility API), *backoff* ante errores | Cientos de celulares con WebSocket abierto podrían agotar el límite de conexiones Realtime concurrentes del plan gratuito. |
 | `/proyeccion` | **Realtime Broadcast** (tópico público `impulso:public`) + polling de respaldo cada 5 s | Evento por voto | Una sola pantalla; requiere sensación "en vivo". |
-| `/admin/monitor` | **Realtime Broadcast** (mismo tópico) + `admin_get_live_participation()` para el detalle por grupo | Evento por voto | Pocas conexiones. |
+| `/admin` (Control en vivo) | **Realtime Broadcast** (mismo tópico) + `admin_get_live_participation()` para el detalle por grupo | Evento por voto | Pocas conexiones. |
 
 - El Broadcast se emite desde la BD con `realtime.send(payload, event, 'impulso:public', false)`:
   - `participation` (trigger `AFTER INSERT` en `ballot_receipts`) → `{ question_id, votes_cast, votes_enabled, groups_voted }`;
@@ -690,7 +690,7 @@ Garantías finales a nivel de BD, independientes de la lógica: `UNIQUE (questio
 - **Nunca** se emiten conteos por opción. Como el contenido es público, el tópico es público (`private = false`): suscribirse requiere solo la Publishable key. Si en el futuro se emiten datos sensibles, crear un tópico privado con políticas RLS sobre `realtime.messages` restringidas a `is_admin()`.
 - `realtime.send` se ejecuta dentro de un bloque que captura errores: **si Realtime falla, el voto no se revierte**.
 - Si hay degradación de Realtime, todos los clientes siguen funcionando por polling: **Realtime es una mejora, no una dependencia**.
-- **Arranque en frío (observado en la prueba en la nube del 2026-12-18):** la primera suscripción del día "despierta" Realtime (partición diaria de `realtime.messages` + replicación). Los mensajes emitidos en el primer ~1–2 s se pierden: se perdió la apertura y no se entregaron 2 avisos de participación, aunque la BD sí los generó. Con Realtime "caliente" la entrega es fiable. Por eso: al recibir `SUBSCRIBED`, el cliente **siempre** vuelve a pedir el estado completo (`get_results_summary`) y mantiene el polling de respaldo; y `/proyeccion` y `/admin/monitor` se abren minutos antes de cada votación.
+- **Arranque en frío (observado en la prueba en la nube del 2026-12-18):** la primera suscripción del día "despierta" Realtime (partición diaria de `realtime.messages` + replicación). Los mensajes emitidos en el primer ~1–2 s se pierden: se perdió la apertura y no se entregaron 2 avisos de participación, aunque la BD sí los generó. Con Realtime "caliente" la entrega es fiable. Por eso: al recibir `SUBSCRIBED`, el cliente **siempre** vuelve a pedir el estado completo (`get_results_summary`) y mantiene el polling de respaldo; y `/proyeccion` y `/admin` (Control en vivo) se abren minutos antes de cada votación.
 
 ---
 
@@ -807,7 +807,7 @@ Referencias aproximadas que **cambian con el tiempo** y deben confirmarse en la 
 - [ ] **Backup** previo (`supabase db dump` / `pg_dump`) — el plan gratuito no ofrece restauración puntual (PITR).
 - [ ] Probar en sala: Wi-Fi del evento + datos móviles, proyector en 16:9, un voto de prueba en una pregunta de ensayo que luego se **archiva**.
 - [ ] Confirmar que no hay grupos ni cupos pendientes de modificar (quedan bloqueados mientras haya una pregunta abierta).
-- [ ] Abrir `/proyeccion` y `/admin/monitor` al menos 5 minutos antes de la primera votación (Realtime en frío, ver §11).
+- [ ] Abrir `/proyeccion` y `/admin` (Control en vivo) al menos 5 minutos antes de la primera votación (Realtime en frío, ver §11).
 - [ ] Verificar que los grupos/preguntas `[PRUEBA-NUBE]` de los ensayos estén desactivados/archivados (los votos de prueba son inmutables y no se borran; no afectan denominadores ni resultados públicos).
 - [ ] Mesa de soporte con un admin para regenerar códigos o revocar sesiones.
 
@@ -855,8 +855,8 @@ Para desarrollo local: `supabase/functions/.env` (copiado de `.env.example`, ign
 |---|---|---|
 | **Fase 0 — Contrato técnico** ✅ | `ARCHITECTURE.md` + `README.md` | Documento revisado por la comisión; decisiones abiertas críticas resueltas o asumidas explícitamente. |
 | **Fase 1 — Base de datos Supabase** ✅ *(desplegada 2026-12-18; prueba E2E en la nube 38/39, el fallo restante es el arranque en frío de Realtime, ver §11)* | Migraciones SQL (tablas, constraints, índices, triggers), RLS, buckets y políticas de Storage, RPCs `validate_voter_code`, `cast_vote`, `get_results_summary`, `get_voter_context`, `logout_voter` y RPCs de admin del ciclo de vida, Edge Functions `validate-voter-code` y `admin-manage-group-code`, `seed.sql`, tipos generados. **Pruebas pgTAP:** doble voto, exceso de cupo, idempotencia por `client_request_id`, opción de otra pregunta, pregunta no abierta, ocultamiento de conteos mientras está abierta, RLS de `anon` sobre cada tabla sensible, bloqueo de edición con votos. | `supabase test db` en verde. Prueba de concurrencia básica (N transacciones paralelas del mismo grupo) sin votos por encima del cupo. |
-| **Fase 2 — MVP votantes** 🔧 *(implementada 2026-12-18: build y lint limpios, `lib/` probada contra la nube; falta prueba en celulares reales)* | Pantallas 1 a 4 fieles al diseño, Orden del día de solo lectura, sesión en `localStorage` (D9), polling con pausa en segundo plano, mapeo de errores. | Flujo completo probado en celulares Android/iOS de gama baja y en red 3G/4G simulada; bundle inicial objetivo < 200 KB gzip. |
-| **Fase 3 — Admin + Proyección** | `/admin` desktop-first (agenda, grupos y códigos, preguntas/opciones con WebP, ciclo de vida, revelar resultados, monitoreo en vivo) y `/proyeccion` 16:9 con contador y revelación animada. | Ensayo completo de una sesión de votación de punta a punta con proyector real. |
+| **Fase 2 — MVP votantes** ✅ *(implementada 2026-12-18; falta prueba en celulares reales)* | Pantallas 1 a 4 fieles al diseño, Orden del día de solo lectura, sesión en `localStorage` (D9), polling con pausa en segundo plano, mapeo de errores. | Flujo completo probado en celulares Android/iOS de gama baja y en red 3G/4G simulada; bundle inicial objetivo < 200 KB gzip. |
+| **Fase 3 — Admin + Proyección** 🔧 *(implementada 2026-12-18: 51/51 comprobaciones del panel contra la nube; falta prueba manual en navegador y proyector)* | `/admin` desktop-first (agenda, grupos y códigos, preguntas/opciones con WebP, ciclo de vida, revelar resultados, monitoreo en vivo) y `/proyeccion` 16:9 con contador y revelación animada. | Ensayo completo de una sesión de votación de punta a punta con proyector real. |
 | **Fase 4 — Prueba de estrés (obligatoria)** | Script en `scripts/stress/` (k6, Artillery o Node con concurrencia controlada) contra **staging**. | Ver criterios abajo. **Sin Fase 4 aprobada no se usa el sistema en la asamblea.** |
 | **Fase 5 — Módulos futuros** | Pedir la palabra, Banco de proyectos, integración de "Evalua el Efecto WOW". | Según definición de cada módulo. |
 
@@ -895,7 +895,7 @@ Para desarrollo local: `supabase/functions/.env` (copiado de `.env.example`, ign
 | D10 | **Funcionamiento del botón "Evalua el Efecto WOW"** | Visible e inactivo. | Puede ser un enlace externo (formulario) o un módulo interno con tabla propia. | Fase 5 |
 | D11 | **Paleta HEX oficial, tipografías y assets** (SVG/WebP finales) | Tokens aproximados de [§13](#13-guía-visual-tokens-provisionales). | Ajuste de tokens Tailwind; posible cambio de colores de texto por contraste. | Fase 2 |
 | D12 | **Visibilidad de preguntas archivadas** | No se muestran al público. | Ajustar RPC y CHECK de `results_visible`. | Fase 2 |
-| D13 | **Contenido de `/proyeccion` sin pregunta activa** | Logo + punto actual del orden del día. | Solo UI. | Fase 3 |
+| D13 | **Contenido de `/proyeccion` sin pregunta activa** | ✅ **Implementado:** logos + punto «En curso» del orden del día + instrucción para votar. | Solo UI. | Fase 3 |
 | D14 | **Hosting definitivo** (Cloudflare Pages vs. Vercel) | Cloudflare Pages. | Configuración de cabeceras y despliegue. | Fase 2 |
 | D15 | **Conectividad del recinto** (Wi-Fi del evento, cobertura móvil, NAT compartida) | Desconocida. | Umbrales de rate limit, intervalo de polling y plan de contingencia (p. ej. mesa de votación asistida). | Fase 4 |
 
@@ -909,3 +909,4 @@ Para desarrollo local: `supabase/functions/.env` (copiado de `.env.example`, ign
 | 2026-12-18 | 0.2.0 | Fase 1 local: 6 migraciones, pgTAP, Edge Functions `validate-voter-code` (reemplaza el nombre provisional `voter-login`) y `admin-manage-group-code`, `config.jsonc` (CLI v3), Publishable key, tabla `audit_log`, `image_url` → `image_path`, se elimina `get_public_questions` (cubierta por `get_results_summary`), D4/D5/D6/D8 aplicadas, §14.5 variables de Edge Functions. | Comisión Regional de Proyectos — Región Antioquia Scout 2026 |
 | 2026-12-18 | 0.2.1 | Fase 1 desplegada: `db push` de las 6 migraciones y despliegue de ambas Edge Functions. Prueba E2E en la nube (permisos, códigos, sesión, 6 votos simultáneos → 2 aceptados, idempotencia, visibilidad, Realtime). Nota de arranque en frío de Realtime (§11) y checklist (§14.3). | Comisión Regional de Proyectos — Región Antioquia Scout 2026 |
 | 2026-12-18 | 0.3.0 | Fase 2: SPA de votantes (Vite 8, React 19, React Router 7, Tailwind 4, Zod 4, supabase-js 2). D9 resuelta a `localStorage`; voto pendiente persistido para reintentos idempotentes; rutas con carga diferida; tokens en `src/index.css`; assets provisionales en `src/assets/`. | Comisión Regional de Proyectos — Región Antioquia Scout 2026 |
+| 2026-12-18 | 0.4.0 | Fase 3: panel `/admin` desktop-first (login Supabase Auth + verificación `is_admin()`/`admin_users`; control en vivo con `admin_get_live_participation`; preguntas/opciones con foto WebP ≤600 px en `option-images` y borrado de archivos sin uso; grupos y códigos de única vez con CSV en memoria; orden del día) y `/proyeccion` 16:9 (espera / abierta / resultados, Realtime + re-fetch al suscribirse + polling 3 s). Clientes Supabase separados: público sin sesión y admin con `storageKey` `impulso-admin-auth`. Ajustes al contrato: la RPC de monitoreo es `admin_get_live_participation` (no `get_admin_live_stats`); `question_options` no tiene `description`; revelar/ocultar solo en `closed` (archivar fuerza `results_visible=false`); crear grupos queda bloqueado con votación abierta (regenerar sí). | Comisión Regional de Proyectos — Región Antioquia Scout 2026 |

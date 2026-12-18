@@ -2,10 +2,9 @@
  * Envoltorios tipados de las RPCs y Edge Functions públicas (ARCHITECTURE.md §9.1).
  * Toda respuesta se valida con Zod antes de llegar a la UI.
  */
-import type { PostgrestError } from '@supabase/supabase-js';
 import type { z } from 'zod';
 import { env } from './env';
-import { AppError, toAppErrorCode } from './errors';
+import { AppError, fromPostgrestError, toAppErrorCode } from './errors';
 import { supabase } from './supabase';
 import {
   AgendaItemSchema,
@@ -20,25 +19,15 @@ import {
   type VoterContext,
 } from './validation/schemas';
 
-const REQUEST_TIMEOUT_MS = 15_000;
+export const REQUEST_TIMEOUT_MS = 15_000;
 
-function parseOrThrow<S extends z.ZodType>(schema: S, data: unknown): z.infer<S> {
+export function parseOrThrow<S extends z.ZodType>(schema: S, data: unknown): z.infer<S> {
   const result = schema.safeParse(data);
   if (!result.success) {
     console.error('Respuesta con forma inesperada', result.error.issues);
     throw new AppError('INVALID_RESPONSE', { cause: result.error });
   }
   return result.data;
-}
-
-/** Traduce la respuesta de supabase-js: status 0 = sin respuesta del servidor. */
-function toAppError(error: PostgrestError, status: number): AppError {
-  if (status === 0) {
-    const aborted = /abort/i.test(error.message) || /abort/i.test(error.hint ?? '');
-    return new AppError(aborted ? 'TIMEOUT' : 'NETWORK', { cause: error });
-  }
-  // Errores de negocio: RAISE EXCEPTION '<CÓDIGO>' USING ERRCODE = 'P0001' (§9.3)
-  return new AppError(toAppErrorCode(error.message), { cause: error });
 }
 
 // ---------------------------------------------------------------------
@@ -92,7 +81,7 @@ export async function getVoterContext(sessionToken: string): Promise<VoterContex
   const { data, error, status } = await supabase
     .rpc('get_voter_context', { p_session_token: sessionToken })
     .abortSignal(AbortSignal.timeout(REQUEST_TIMEOUT_MS));
-  if (error) throw toAppError(error, status);
+  if (error) throw fromPostgrestError(error, status);
   return parseOrThrow(VoterContextSchema, data);
 }
 
@@ -113,7 +102,7 @@ export async function castVote(input: CastVoteInput): Promise<CastVoteResult> {
       p_client_request_id: input.clientRequestId,
     })
     .abortSignal(AbortSignal.timeout(REQUEST_TIMEOUT_MS));
-  if (error) throw toAppError(error, status);
+  if (error) throw fromPostgrestError(error, status);
   return parseOrThrow(CastVoteResultSchema, data);
 }
 
@@ -131,7 +120,7 @@ export async function getResultsSummary(questionId?: string): Promise<ResultQues
   const { data, error, status } = await supabase
     .rpc('get_results_summary', questionId ? { p_question_id: questionId } : {})
     .abortSignal(AbortSignal.timeout(REQUEST_TIMEOUT_MS));
-  if (error) throw toAppError(error, status);
+  if (error) throw fromPostgrestError(error, status);
   return parseOrThrow(ResultsSummarySchema, data);
 }
 
@@ -141,6 +130,6 @@ export async function getAgenda(): Promise<AgendaItem[]> {
     .select('id, title, description, start_label, status, display_order')
     .order('display_order', { ascending: true })
     .abortSignal(AbortSignal.timeout(REQUEST_TIMEOUT_MS));
-  if (error) throw toAppError(error, status);
+  if (error) throw fromPostgrestError(error, status);
   return parseOrThrow(AgendaItemSchema.array(), data);
 }

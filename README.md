@@ -15,12 +15,12 @@ Sistema IMPULSO permite que rovers y futuros nómadas voten en tiempo real duran
 |---|---|---|
 | 0 | Contrato técnico (`ARCHITECTURE.md` + `README.md`) | ✅ Completada |
 | 1 | Base de datos Supabase: migraciones, RLS, Storage, RPCs, Edge Functions, pruebas SQL | ✅ Desplegada y probada en la nube (2026-12-18) |
-| **2** | MVP votantes: Inicio, código, papeleta multi-voto, resultados, orden del día | 🔧 **Actual:** implementado, pendiente de prueba manual en celulares |
-| 3 | Panel `/admin` (escritorio) + vista `/proyeccion` (16:9) | ⏳ Siguiente (rutas reservadas con placeholders) |
+| 2 | MVP votantes: Inicio, código, papeleta multi-voto, resultados, orden del día | ✅ Implementado (pendiente prueba en celulares reales) |
+| **3** | Panel `/admin` (escritorio) + vista `/proyeccion` (16:9) | 🔧 **Actual:** implementado y probado contra la nube; pendiente prueba manual en navegador/proyector |
 | 4 | Prueba de estrés obligatoria antes del evento | ⏳ Pendiente |
 | 5 | Pedir la palabra, Banco de proyectos, "Evalua el Efecto WOW" | ⏳ Pendiente |
 
-**Backend desplegado y frontend de votantes implementado.** Las 6 migraciones y las Edge Functions están en la nube (Fase 1). La Fase 2 añade la SPA de votantes (Inicio, código, papeleta multi-voto, resultados, orden del día y vistas "Próximamente"). `/admin` y `/proyeccion` son placeholders hasta la Fase 3, así que **los grupos, códigos y preguntas aún se crean con la Edge Function o por SQL** (ver "Probar el flujo completo"). Todavía no existe ningún administrador real: ver "Crear el primer administrador".
+**Backend desplegado, app de votantes, panel de administración y proyección implementados.** La Fase 3 añade `/admin` (Supabase Auth + `admin_users`: control en vivo, preguntas/opciones con foto, grupos y códigos, orden del día) y `/proyeccion` (16:9, solo lectura). Siguiente: Fase 4 (prueba de estrés + despliegue en hosting gratuito).
 
 ---
 
@@ -97,7 +97,7 @@ sistema_impulso/
 | Modo | Rutas |
 |---|---|
 | Votantes (mobile-first) | `/` · `/votar` · `/resultados` · `/orden-del-dia` · `/pedir-la-palabra` · `/banco-proyectos` |
-| Administrador (desktop-first) | `/admin/*` |
+| Administrador (desktop-first) | `/admin` (control en vivo) · `/admin/preguntas` · `/admin/grupos` · `/admin/orden-del-dia` · `/admin/login` |
 | Proyección (16:9) | `/proyeccion` |
 
 ---
@@ -158,30 +158,26 @@ npm run dev                    # http://localhost:5173  (también expuesto en la
 
 > **Probar desde un celular en la misma Wi-Fi:** abre `http://<IP-de-tu-PC>:5173`. Funciona todo el flujo; la app usa un respaldo para generar UUID porque `crypto.randomUUID()` solo existe en HTTPS/localhost.
 
-### Probar el flujo completo contra la nube (mientras no exista `/admin`)
+### Usar el panel `/admin`
 
-1. **Administrador:** crea el primero (sección siguiente) y obtén su token de acceso. Lo más simple es iniciar sesión desde la consola del navegador en la app (`npm run dev`):
-   ```js
-   const { supabase } = await import('/src/lib/supabase.ts');
-   const { data } = await supabase.auth.signInWithPassword({ email: 'tu-correo', password: '…' });
-   data.session.access_token
-   ```
-2. **Grupo y código** (Edge Function `admin-manage-group-code`; el código se muestra **una sola vez**):
-   ```bash
-   curl -X POST "$VITE_SUPABASE_URL/functions/v1/admin-manage-group-code" \
-     -H "Authorization: Bearer <access_token>" -H "apikey: <publishable_key>" -H "Content-Type: application/json" \
-     -d '{"action":"create","groups":[{"name":"[ENSAYO] Región Antioquia","votesAllowed":2}]}'
-   ```
-3. **Pregunta y opciones** en *SQL Editor* (como `postgres`), luego ábrela:
-   ```sql
-   with q as (insert into public.questions (title, description) values ('[ENSAYO] ¿Pregunta de prueba?', 'Texto opcional') returning id)
-   insert into public.question_options (question_id, label, display_order)
-   select id, x.label, x.ord from q, (values ('Opción A', 1), ('Opción B', 2)) as x(label, ord);
-   ```
-   Abrir/cerrar/publicar usan RPCs de admin (`admin_open_question`, `admin_close_question`, `admin_set_results_visible`) que exigen el JWT del admin: llámalas desde la consola del navegador ya autenticado, p. ej. `await supabase.rpc('admin_open_question', { p_question_id: '<uuid>' })`.
-4. **Votar:** en el celular, `/votar` → código → vota 1 por 1 hasta agotar el cupo. Abre `/resultados` en otra pestaña: solo participación mientras está abierta.
-5. **Cerrar y publicar** con las RPCs del paso 3 → `/resultados` muestra barras y conteos.
-6. **Limpiar:** `admin_archive_question` para la pregunta y desactivar el grupo de ensayo. Los votos son inmutables (no se borran), pero las preguntas archivadas no aparecen en `/resultados`.
+1. Crea el administrador (sección «Crear el primer administrador»).
+2. Abre `http://localhost:5173/admin` (o `/admin` en el dominio publicado) e inicia sesión con correo y contraseña. No hay registro público: si la cuenta no tiene una fila **activa** en `admin_users`, el panel cierra la sesión y lo explica.
+3. Flujo típico de una votación:
+   - **Grupos y códigos** → «Crear grupos» (uno o muchos, pegando una lista). Los códigos `XXXX-XXXX` se muestran **una sola vez**: cópialos o descarga el CSV antes de cerrar la ventana. Si alguien pierde su código: «Regenerar código» (funciona incluso con una votación abierta).
+   - **Preguntas y opciones** → «Nueva pregunta», agrega ≥ 2 opciones (foto opcional: se convierte a WebP ≤ 600×600 en el navegador) → «Abrir votación».
+   - **Control en vivo** → participación «X de Y» y tabla por delegación → «Cerrar votación» → interruptor «Resultados públicos» para revelar.
+   - Si hubo un error en una pregunta con votos: ciérrala, **archívala** y crea una nueva (los votos nunca se editan ni se borran).
+4. **Orden del día** → CRUD, subir/bajar y estado (Pendiente, En curso, Realizado, Aplazado).
+
+> La sesión del admin vive en su propia clave (`impulso-admin-auth`) y **nunca** viaja en las llamadas de `/votar` ni `/proyeccion` (cliente público sin sesión). Aun así, para ensayar como votante en el mismo computador es más claro usar una **ventana de incógnito**.
+
+### Usar la proyección `/proyeccion`
+
+- Ábrela en el computador conectado al video beam (no requiere login) y pulsa **F** o el botón de pantalla completa (los controles aparecen al mover el mouse).
+- Muestra automáticamente: **En espera** → **Votación abierta** (contador gigante «X de Y han votado», sin conteos por opción) → **Resultados** cuando se publican (revelación animada).
+- **←/→** recorren los resultados publicados; **L** vuelve a la vista en vivo. El punto inferior derecho indica «En vivo» (Realtime) o «Respaldo» (consulta cada 3 s).
+
+> ⏰ **Abre `/admin` (Control en vivo) y `/proyeccion` al menos 5 minutos antes de cada votación.** La primera conexión del día a Realtime arranca en frío y puede perder los primeros avisos; ambas vistas recargan el estado completo al conectarse y mantienen consulta de respaldo cada 3 s.
 
 ### Aplicar cambios a la nube (ya aplicado el 2026-12-18; repetir solo con migraciones nuevas)
 
