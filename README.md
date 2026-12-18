@@ -15,12 +15,12 @@ Sistema IMPULSO permite que rovers y futuros nómadas voten en tiempo real duran
 |---|---|---|
 | 0 | Contrato técnico (`ARCHITECTURE.md` + `README.md`) | ✅ Completada |
 | 1 | Base de datos Supabase: migraciones, RLS, Storage, RPCs, Edge Functions, pruebas SQL | ✅ Desplegada y probada en la nube (2026-12-18) |
-| **2** | MVP votantes: Inicio, código, papeleta multi-voto, resultados, orden del día | ⏳ **Siguiente** |
-| 3 | Panel `/admin` (escritorio) + vista `/proyeccion` (16:9) | ⏳ Pendiente |
+| **2** | MVP votantes: Inicio, código, papeleta multi-voto, resultados, orden del día | 🔧 **Actual:** implementado, pendiente de prueba manual en celulares |
+| 3 | Panel `/admin` (escritorio) + vista `/proyeccion` (16:9) | ⏳ Siguiente (rutas reservadas con placeholders) |
 | 4 | Prueba de estrés obligatoria antes del evento | ⏳ Pendiente |
 | 5 | Pedir la palabra, Banco de proyectos, "Evalua el Efecto WOW" | ⏳ Pendiente |
 
-**Backend desplegado, frontend por iniciar.** Las 6 migraciones están aplicadas en el proyecto Supabase y las Edge Functions `validate-voter-code` y `admin-manage-group-code` están desplegadas y probadas de punta a punta en la nube. Aún no hay `package.json` ni configuración de Vite/Tailwind (Fase 2). Todavía no existe ningún administrador real: ver "Crear el primer administrador" más abajo.
+**Backend desplegado y frontend de votantes implementado.** Las 6 migraciones y las Edge Functions están en la nube (Fase 1). La Fase 2 añade la SPA de votantes (Inicio, código, papeleta multi-voto, resultados, orden del día y vistas "Próximamente"). `/admin` y `/proyeccion` son placeholders hasta la Fase 3, así que **los grupos, códigos y preguntas aún se crean con la Edge Function o por SQL** (ver "Probar el flujo completo"). Todavía no existe ningún administrador real: ver "Crear el primer administrador".
 
 ---
 
@@ -54,7 +54,7 @@ Justificación completa de cada elección: [`ARCHITECTURE.md` §3](./ARCHITECTUR
 
 ---
 
-## Estructura de carpetas planeada
+## Estructura de carpetas
 
 ```text
 sistema_impulso/
@@ -64,10 +64,10 @@ sistema_impulso/
 ├── .gitignore / .gitattributes
 ├── public/
 ├── src/
-│   ├── app/               # Router y layouts (MobileVoterLayout, AdminDesktopLayout, ProjectionLayout)
-│   ├── assets/            # Logos, trama Scout, ilustraciones
+│   ├── app/               # Router (rutas lazy) y layouts (MobileVoterLayout; Admin/Projection en Fase 3)
+│   ├── assets/            # Slots de marca PROVISIONALES (logos, trama, ilustración) — ver src/assets/README.md
 │   ├── components/ui/     # Componentes base con diseño Scout
-│   ├── lib/               # Cliente Supabase, RPCs tipadas, WebP, Zod, sesión de votante
+│   ├── lib/               # Cliente Supabase, rpc.ts (RPCs + Zod), errores, sesión (localStorage), polling, URLs de Storage
 │   ├── features/
 │   │   ├── home/          # Pantalla principal
 │   │   ├── voting/        # Código, sesión y papeleta multi-voto
@@ -77,7 +77,8 @@ sistema_impulso/
 │   │   ├── projects/      # Banco de proyectos (Fase 5)
 │   │   ├── projection/    # Vista 16:9 para video beam
 │   │   └── admin/         # Panel administrador (desktop-first)
-│   └── types/             # Tipos generados desde el esquema de Supabase
+│   ├── types/             # database.types.ts (generado: npm run gen:types) + alias de dominio
+│   └── index.css          # Tokens visuales (@theme de Tailwind v4): ÚNICO lugar de colores
 ├── supabase/              # ✅ Fase 1 (existe)
 │   ├── config.jsonc       # Configuración del CLI (formato JSONC del CLI v3)
 │   ├── migrations/        # 6 migraciones SQL versionadas
@@ -103,7 +104,7 @@ sistema_impulso/
 
 ## Prerrequisitos locales
 
-- **Node.js LTS** (versión LTS vigente) y **npm** o **pnpm** (el gestor definitivo se fija al iniciar la Fase 1/2; no mezclar lockfiles).
+- **Node.js 20.19+** (recomendado: LTS vigente) y **npm** (gestor oficial del proyecto: hay `package-lock.json`; no usar pnpm/yarn para no mezclar lockfiles).
 - **Git** y acceso al repositorio en GitHub.
 - **Cuenta de Supabase** (plan gratuito) con acceso al proyecto de la comisión.
 - **Supabase CLI** — se usa con `npx supabase …` (no requiere instalación global). Necesaria para migraciones, pruebas SQL, Edge Functions y generación de tipos.
@@ -138,16 +139,49 @@ npx supabase functions serve
 
 Para crear un administrador local: crear el usuario en Studio (`http://127.0.0.1:54323` → *Authentication*) e insertar su UUID en `public.admin_users` (ver el final de `supabase/seed.sql`).
 
-### Frontend (previsto para la Fase 2)
-
-> Todavía no hay `package.json`; estos pasos se activarán en la Fase 2.
+### Frontend (Fase 2 — disponible)
 
 ```bash
 npm install
-cp .env.example .env.local     # pegar URL y Publishable key (las muestra `npx supabase status`)
-npx supabase gen types typescript --local > src/types/database.types.ts
-npm run dev
+cp .env.example .env.local     # pegar URL y Publishable key (nube: Dashboard → API Keys; local: npx supabase status)
+npm run dev                    # http://localhost:5173  (también expuesto en la red local para probar desde el celular)
 ```
+
+| Comando | Qué hace |
+|---|---|
+| `npm run dev` | Servidor de desarrollo de Vite con recarga en caliente |
+| `npm run build` | Verificación de tipos (`tsc -b`) + build de producción en `dist/` |
+| `npm run preview` | Sirve `dist/` localmente para revisar el build |
+| `npm run typecheck` | Solo verificación de tipos |
+| `npm run lint` | ESLint (TypeScript + reglas de hooks de React) |
+| `npm run gen:types` | Regenera `src/types/database.types.ts` desde el proyecto **en la nube** (tras cada migración) |
+
+> **Probar desde un celular en la misma Wi-Fi:** abre `http://<IP-de-tu-PC>:5173`. Funciona todo el flujo; la app usa un respaldo para generar UUID porque `crypto.randomUUID()` solo existe en HTTPS/localhost.
+
+### Probar el flujo completo contra la nube (mientras no exista `/admin`)
+
+1. **Administrador:** crea el primero (sección siguiente) y obtén su token de acceso. Lo más simple es iniciar sesión desde la consola del navegador en la app (`npm run dev`):
+   ```js
+   const { supabase } = await import('/src/lib/supabase.ts');
+   const { data } = await supabase.auth.signInWithPassword({ email: 'tu-correo', password: '…' });
+   data.session.access_token
+   ```
+2. **Grupo y código** (Edge Function `admin-manage-group-code`; el código se muestra **una sola vez**):
+   ```bash
+   curl -X POST "$VITE_SUPABASE_URL/functions/v1/admin-manage-group-code" \
+     -H "Authorization: Bearer <access_token>" -H "apikey: <publishable_key>" -H "Content-Type: application/json" \
+     -d '{"action":"create","groups":[{"name":"[ENSAYO] Región Antioquia","votesAllowed":2}]}'
+   ```
+3. **Pregunta y opciones** en *SQL Editor* (como `postgres`), luego ábrela:
+   ```sql
+   with q as (insert into public.questions (title, description) values ('[ENSAYO] ¿Pregunta de prueba?', 'Texto opcional') returning id)
+   insert into public.question_options (question_id, label, display_order)
+   select id, x.label, x.ord from q, (values ('Opción A', 1), ('Opción B', 2)) as x(label, ord);
+   ```
+   Abrir/cerrar/publicar usan RPCs de admin (`admin_open_question`, `admin_close_question`, `admin_set_results_visible`) que exigen el JWT del admin: llámalas desde la consola del navegador ya autenticado, p. ej. `await supabase.rpc('admin_open_question', { p_question_id: '<uuid>' })`.
+4. **Votar:** en el celular, `/votar` → código → vota 1 por 1 hasta agotar el cupo. Abre `/resultados` en otra pestaña: solo participación mientras está abierta.
+5. **Cerrar y publicar** con las RPCs del paso 3 → `/resultados` muestra barras y conteos.
+6. **Limpiar:** `admin_archive_question` para la pregunta y desactivar el grupo de ensayo. Los votos son inmutables (no se borran), pero las preguntas archivadas no aparecen en `/resultados`.
 
 ### Aplicar cambios a la nube (ya aplicado el 2026-12-18; repetir solo con migraciones nuevas)
 

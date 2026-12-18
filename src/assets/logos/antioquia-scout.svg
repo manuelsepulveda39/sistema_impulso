@@ -1,0 +1,6 @@
+<!-- PROVISIONAL: reemplazar por el logo oficial (Antioquia Scout). Mantener viewBox cuadrado o ajustar en src/assets/index.ts. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" role="img" aria-label="Antioquia Scout (logo provisional)">
+  <circle cx="60" cy="60" r="56" fill="#ffffff"/>
+  <circle cx="60" cy="60" r="50" fill="none" stroke="#612296" stroke-width="4" stroke-dasharray="6 5"/>
+  <text x="60" y="68" text-anchor="middle" font-family="Arial, sans-serif" font-weight="900" font-size="30" fill="#612296">AS</text>
+</svg>

@@ -7,7 +7,7 @@
 | Sistema | Sistema IMPULSO |
 | Evento | Asamblea Nacional de Juventudes Scout — Scouts de Colombia / Red de Jóvenes - Scouts de Colombia |
 | Equipo | Comisión Regional de Proyectos — Región Antioquia Scout 2026 |
-| Fase actual | **Fase 1 completada** (BD y Edge Functions desplegadas y probadas en la nube el 2026-12-18) → siguiente: **Fase 2 — MVP votantes** |
+| Fase actual | **Fase 2 — MVP votantes** (implementada; pendiente de prueba manual en celulares) → siguiente: **Fase 3 — `/admin` y `/proyeccion`** |
 | Presupuesto de infraestructura | **$0 USD** (planes gratuitos que no entren en suspensión durante el evento) |
 | Zona horaria de referencia | `America/Bogota` (UTC−5). La base de datos guarda todo en `timestamptz` (UTC). |
 
@@ -118,7 +118,7 @@ Plataforma web para la Asamblea Nacional de Juventudes Scout que permite:
             └──────────────────────────────────────────────────────────┘
 ```
 
-**Flujo de voto (resumen):** código → Edge Function `validate-voter-code` (rate limit + HMAC + validación) → token de sesión opaco en `sessionStorage` → RPC `cast_vote` por cada voto individual → comprobante corto.
+**Flujo de voto (resumen):** código → Edge Function `validate-voter-code` (rate limit + HMAC + validación) → token de sesión opaco en `localStorage` → RPC `cast_vote` por cada voto individual → comprobante corto.
 
 ---
 
@@ -149,7 +149,7 @@ sistema_impulso/
 │   │   ├── errors.ts          # Mapeo de códigos de error de servidor → mensajes en español
 │   │   ├── image/             # Compresión/redimensionado a WebP en cliente
 │   │   ├── validation/        # Esquemas Zod compartidos
-│   │   └── voterSession.ts    # Lectura/escritura del token en sessionStorage
+│   │   └── voterSession.ts    # Lectura/escritura del token en localStorage (D9)
 │   ├── features/
 │   │   ├── home/              # Pantalla principal Sistema IMPULSO
 │   │   ├── voting/            # Ingreso de código, sesión de votante, papeleta multi-voto
@@ -236,14 +236,15 @@ features/<feature>/
 
 - Overlay/pantalla **"VOTACIONES"** con campo "Ingresa tu código de votación" y botón **INGRESAR**.
 - El campo normaliza la entrada: mayúsculas, sin espacios ni guiones, teclado apropiado (`autocapitalize="characters"`, `autocomplete="off"`, `inputmode` según formato del código).
-- El código se valida **en servidor** (Edge Function `validate-voter-code`). Si es válido, se guarda en `sessionStorage` (clave `impulso.voter`):
+- El código se valida **en servidor** (Edge Function `validate-voter-code`). Si es válido, se guarda en `localStorage` (clave `impulso.voter.v1`, decisión D9):
   ```json
   { "token": "<opaco>", "groupName": "Región Antioquia Scout", "votesAllowed": 2, "expiresAt": "<ISO>" }
   ```
-  **El código en sí nunca se almacena en el navegador.**
+  **El código en sí nunca se almacena en el navegador.** La sesión vale hasta `expiresAt` (TTL de 14 h en servidor); si el servidor responde `INVALID_SESSION`/`SESSION_EXPIRED`/`GROUP_INACTIVE`, el cliente la borra y vuelve al campo de código.
+- Voto sin confirmar por corte de red: se guarda `{ pregunta, opción, client_request_id }` en `localStorage` (`impulso.pendingVote.v1`) para reintentar con el **mismo** id aunque se recargue la página (§10.2).
 - El mismo código sirve para todas las preguntas de la jornada (cada una con su propio cupo `votes_allowed`).
 - Si ya hay sesión válida, `/votar` salta directo a la papeleta de la pregunta abierta (o a un estado "No hay votaciones abiertas en este momento").
-- Opción visible **"Cambiar código / Salir"**: revoca el token en servidor (`logout_voter`) y limpia `sessionStorage`. Útil en dispositivos compartidos.
+- Opción visible **"Cambiar código / Salir"**: revoca el token en servidor (`logout_voter`) y limpia `localStorage` (sesión y voto pendiente). Útil en dispositivos compartidos.
 - Errores: código inválido, grupo inactivo, demasiados intentos (`RATE_LIMITED`, con tiempo de espera).
 
 ### 7.3 Pantalla 3 — Papeleta de votación
@@ -744,7 +745,7 @@ Garantías finales a nivel de BD, independientes de la lógica: `UNIQUE (questio
 
 - Sin `dangerouslySetInnerHTML` con contenido de la BD (preguntas y opciones se renderizan como texto).
 - Cabeceras de seguridad en el hosting (`_headers` de Cloudflare Pages): `Content-Security-Policy` limitada al dominio de Supabase, `X-Content-Type-Options`, `Referrer-Policy`, `frame-ancestors 'none'` (excepto si la proyección se embebiera).
-- `sessionStorage` solo guarda el token de sesión, nunca el código.
+- `localStorage` solo guarda el token de sesión (y un voto pendiente sin confirmar), nunca el código. En dispositivos compartidos, usar "Cambiar código / Salir".
 
 ---
 
@@ -854,7 +855,7 @@ Para desarrollo local: `supabase/functions/.env` (copiado de `.env.example`, ign
 |---|---|---|
 | **Fase 0 — Contrato técnico** ✅ | `ARCHITECTURE.md` + `README.md` | Documento revisado por la comisión; decisiones abiertas críticas resueltas o asumidas explícitamente. |
 | **Fase 1 — Base de datos Supabase** ✅ *(desplegada 2026-12-18; prueba E2E en la nube 38/39, el fallo restante es el arranque en frío de Realtime, ver §11)* | Migraciones SQL (tablas, constraints, índices, triggers), RLS, buckets y políticas de Storage, RPCs `validate_voter_code`, `cast_vote`, `get_results_summary`, `get_voter_context`, `logout_voter` y RPCs de admin del ciclo de vida, Edge Functions `validate-voter-code` y `admin-manage-group-code`, `seed.sql`, tipos generados. **Pruebas pgTAP:** doble voto, exceso de cupo, idempotencia por `client_request_id`, opción de otra pregunta, pregunta no abierta, ocultamiento de conteos mientras está abierta, RLS de `anon` sobre cada tabla sensible, bloqueo de edición con votos. | `supabase test db` en verde. Prueba de concurrencia básica (N transacciones paralelas del mismo grupo) sin votos por encima del cupo. |
-| **Fase 2 — MVP votantes** | Pantallas 1 a 4 fieles al diseño, Orden del día de solo lectura, sesión temporal en `sessionStorage`, polling con pausa en segundo plano, mapeo de errores. | Flujo completo probado en celulares Android/iOS de gama baja y en red 3G/4G simulada; bundle inicial objetivo < 200 KB gzip. |
+| **Fase 2 — MVP votantes** 🔧 *(implementada 2026-12-18: build y lint limpios, `lib/` probada contra la nube; falta prueba en celulares reales)* | Pantallas 1 a 4 fieles al diseño, Orden del día de solo lectura, sesión en `localStorage` (D9), polling con pausa en segundo plano, mapeo de errores. | Flujo completo probado en celulares Android/iOS de gama baja y en red 3G/4G simulada; bundle inicial objetivo < 200 KB gzip. |
 | **Fase 3 — Admin + Proyección** | `/admin` desktop-first (agenda, grupos y códigos, preguntas/opciones con WebP, ciclo de vida, revelar resultados, monitoreo en vivo) y `/proyeccion` 16:9 con contador y revelación animada. | Ensayo completo de una sesión de votación de punta a punta con proyector real. |
 | **Fase 4 — Prueba de estrés (obligatoria)** | Script en `scripts/stress/` (k6, Artillery o Node con concurrencia controlada) contra **staging**. | Ver criterios abajo. **Sin Fase 4 aprobada no se usa el sistema en la asamblea.** |
 | **Fase 5 — Módulos futuros** | Pedir la palabra, Banco de proyectos, integración de "Evalua el Efecto WOW". | Según definición de cada módulo. |
@@ -890,7 +891,7 @@ Para desarrollo local: `supabase/functions/.env` (copiado de `.env.example`, ign
 | D6 | **Cambios de grupos/cupos con una pregunta abierta** | **Implementado:** bloqueados por trigger (`GROUPS_LOCKED_DURING_VOTING`); regenerar códigos sí está permitido. | Si se requiere flexibilidad: tabla `question_group_quotas` congelada por pregunta. | Fase 1 |
 | D7 | **Unidad del contador de participación**: votos emitidos/habilitados vs. grupos que votaron/total | "X de Y **votos** emitidos" (suma de cupos). | Mostrar "grupos que han votado" requiere una consulta distinta; ambas son baratas. Definir el texto exacto de proyección. | Fase 2 |
 | D8 | **`allow_repeat_option = false`** | **Bloqueado por CHECK** (siempre `true`) hasta implementar `ballot_option_marks`. | Requiere tabla auxiliar que debilita parcialmente el secreto ([§10.2](#102-flujo-transaccional-de-cast_vote)). | Fase 1 |
-| D9 | **Persistencia de sesión**: `sessionStorage` vs. `localStorage` | `sessionStorage` (por pestaña; se pierde al cerrar la pestaña o si el navegador la descarta). | Algunos navegadores móviles descartan pestañas en segundo plano → la persona debe reingresar el código. `localStorage` con TTL corto es más cómodo pero menos seguro en dispositivos compartidos. | Fase 2 |
+| D9 | **Persistencia de sesión**: `sessionStorage` vs. `localStorage` | ✅ **Resuelta (Fase 2): `localStorage`** con la expiración del servidor (14 h) + botón "Cambiar código / Salir" que revoca en servidor. | Algunos navegadores móviles descartan pestañas en segundo plano → la persona debe reingresar el código. `localStorage` con TTL corto es más cómodo pero menos seguro en dispositivos compartidos. | Fase 2 |
 | D10 | **Funcionamiento del botón "Evalua el Efecto WOW"** | Visible e inactivo. | Puede ser un enlace externo (formulario) o un módulo interno con tabla propia. | Fase 5 |
 | D11 | **Paleta HEX oficial, tipografías y assets** (SVG/WebP finales) | Tokens aproximados de [§13](#13-guía-visual-tokens-provisionales). | Ajuste de tokens Tailwind; posible cambio de colores de texto por contraste. | Fase 2 |
 | D12 | **Visibilidad de preguntas archivadas** | No se muestran al público. | Ajustar RPC y CHECK de `results_visible`. | Fase 2 |
@@ -907,3 +908,4 @@ Para desarrollo local: `supabase/functions/.env` (copiado de `.env.example`, ign
 | 2026-12-18 | 0.1.0 | Versión inicial del contrato de arquitectura (Fase 0). | Comisión Regional de Proyectos — Región Antioquia Scout 2026 |
 | 2026-12-18 | 0.2.0 | Fase 1 local: 6 migraciones, pgTAP, Edge Functions `validate-voter-code` (reemplaza el nombre provisional `voter-login`) y `admin-manage-group-code`, `config.jsonc` (CLI v3), Publishable key, tabla `audit_log`, `image_url` → `image_path`, se elimina `get_public_questions` (cubierta por `get_results_summary`), D4/D5/D6/D8 aplicadas, §14.5 variables de Edge Functions. | Comisión Regional de Proyectos — Región Antioquia Scout 2026 |
 | 2026-12-18 | 0.2.1 | Fase 1 desplegada: `db push` de las 6 migraciones y despliegue de ambas Edge Functions. Prueba E2E en la nube (permisos, códigos, sesión, 6 votos simultáneos → 2 aceptados, idempotencia, visibilidad, Realtime). Nota de arranque en frío de Realtime (§11) y checklist (§14.3). | Comisión Regional de Proyectos — Región Antioquia Scout 2026 |
+| 2026-12-18 | 0.3.0 | Fase 2: SPA de votantes (Vite 8, React 19, React Router 7, Tailwind 4, Zod 4, supabase-js 2). D9 resuelta a `localStorage`; voto pendiente persistido para reintentos idempotentes; rutas con carga diferida; tokens en `src/index.css`; assets provisionales en `src/assets/`. | Comisión Regional de Proyectos — Región Antioquia Scout 2026 |

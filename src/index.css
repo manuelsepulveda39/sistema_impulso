@@ -1,0 +1,89 @@
+@import 'tailwindcss';
+
+/*
+ * =====================================================================
+ * Sistema IMPULSO · Tokens visuales (ÚNICA fuente de verdad)
+ * ARCHITECTURE.md §13 — valores APROXIMADOS tomados de los diseños de
+ * referencia. Reemplazar por los HEX oficiales del manual de marca (D11)
+ * cambiando SOLO este bloque.
+ * =====================================================================
+ */
+@theme {
+  /* Morado principal de fondo. Blanco sobre morado ≈ 9.6:1 (cumple AA/AAA). */
+  --color-impulso-purple: #612296;
+  --color-impulso-purple-dark: #4a1873;
+  --color-impulso-purple-deep: #2f0f4a;
+
+  /*
+   * Dorado/ocre: botones principales, banner y pie.
+   * ⚠ WCAG: blanco sobre #B8934A ≈ 2.3:1 → NO cumple AA ni en texto grande.
+   * Si los tokens oficiales mantienen este tono, cambiar --color-on-gold a
+   * --color-impulso-ink o usar una variante más oscura para fondos con texto.
+   */
+  --color-impulso-gold: #b8934a;
+  --color-impulso-gold-dark: #8f6f33;
+  --color-on-gold: #ffffff;
+
+  /*
+   * Verde oliva: tarjeta de pregunta, opciones y cintillo de resultados.
+   * ⚠ WCAG: blanco sobre #9BA417 ≈ 2.7:1 → NO cumple AA. Mismo ajuste
+   * pendiente que el dorado (--color-on-olive).
+   */
+  --color-impulso-olive: #9ba417;
+  --color-impulso-olive-dark: #6f7610;
+  --color-on-olive: #ffffff;
+
+  /*
+   * Naranja CTA (VOTAR, "Evalua el Efecto WOW").
+   * ⚠ WCAG: blanco sobre #EC5823 ≈ 3.5:1 → solo cumple AA en texto GRANDE
+   * (≥ 18.66 px negrita). Mantener los CTA en negrita y tamaño grande.
+   */
+  --color-impulso-orange: #ec5823;
+  --color-impulso-orange-dark: #c2441a;
+
+  --color-impulso-white: #ffffff;
+  --color-impulso-ink: #1e0b30; /* texto oscuro alternativo de alto contraste */
+
+  --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  /* TODO(D11): tipografía oficial (servirla localmente, font-display: swap). */
+  --font-display: 'Arial Black', 'Segoe UI Black', system-ui, sans-serif;
+
+  --shadow-card: 0 10px 30px -12px rgb(0 0 0 / 0.45);
+}
+
+@layer base {
+  html {
+    -webkit-tap-highlight-color: transparent;
+    text-size-adjust: 100%;
+  }
+  body {
+    @apply bg-impulso-purple-deep font-sans text-impulso-white antialiased;
+    min-height: 100dvh;
+  }
+  :focus-visible {
+    outline: 3px solid var(--color-impulso-gold);
+    outline-offset: 2px;
+  }
+}
+
+@layer utilities {
+  /* Trama de símbolos Scout tenue (SVG provisional en src/assets/pattern). */
+  .bg-scout-pattern {
+    background-color: var(--color-impulso-purple);
+    background-image: var(--scout-pattern-url);
+    background-size: 140px 140px;
+    background-repeat: repeat;
+  }
+  .text-shadow-soft {
+    text-shadow: 0 1px 2px rgb(0 0 0 / 0.35);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
