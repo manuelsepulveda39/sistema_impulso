@@ -3,6 +3,8 @@
 .env.local
 .env.*.local
 .env.production
+# Prueba de estrés: credenciales del proyecto TEMPORAL (nunca versionar)
+.env.stress
 !.env.example
 
 # ───────────── Supabase CLI ─────────────

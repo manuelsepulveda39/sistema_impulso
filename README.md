@@ -17,7 +17,7 @@ Sistema IMPULSO permite que rovers y futuros nómadas voten en tiempo real duran
 | 1 | Base de datos Supabase: migraciones, RLS, Storage, RPCs, Edge Functions, pruebas SQL | ✅ Desplegada y probada en la nube (2026-12-18) |
 | 2 | MVP votantes: Inicio, código, papeleta multi-voto, resultados, orden del día | ✅ Implementado (pendiente prueba en celulares reales) |
 | **3** | Panel `/admin` (escritorio) + vista `/proyeccion` (16:9) | 🔧 **Actual:** implementado y probado contra la nube; pendiente prueba manual en navegador/proyector |
-| 4 | Prueba de estrés obligatoria antes del evento | ⏳ Pendiente |
+| 4 | Despliegue (Cloudflare Pages) + prueba de estrés obligatoria | 🔧 Estrés aprobado 2026-12-18 en proyecto temporal (135 y 315 votos, 25/25 c/u); falta desplegar en Cloudflare Pages |
 | 5 | Pedir la palabra, Banco de proyectos, "Evalua el Efecto WOW" | ⏳ Pendiente |
 
 **Backend desplegado, app de votantes, panel de administración y proyección implementados.** La Fase 3 añade `/admin` (Supabase Auth + `admin_users`: control en vivo, preguntas/opciones con foto, grupos y códigos, orden del día) y `/proyeccion` (16:9, solo lectura). Siguiente: Fase 4 (prueba de estrés + despliegue en hosting gratuito).
@@ -89,7 +89,7 @@ sistema_impulso/
 │   │   ├── admin-manage-group-code/  # Crear grupos / regenerar códigos (solo admin)
 │   │   └── .env.example              # Secretos locales de funciones
 │   └── seed.sql           # Datos de prueba solo locales
-└── scripts/stress/        # Prueba de estrés de votaciones (Fase 4)
+└── scripts/stress-test.mjs # Prueba de estrés de votaciones (Fase 4)
 ```
 
 ### Rutas
@@ -201,6 +201,34 @@ Antes de desplegar, confirmar en el panel las variables que espera cada función
 3. Repetir para cada admin (`role` = `admin`; `moderator` queda para Pedir la palabra). Para retirar a alguien: `update public.admin_users set is_active = false where user_id = '…';`
 
 ---
+
+## Despliegue en Cloudflare Pages
+
+El repositorio ya incluye `public/_redirects` (fallback SPA: `/* /index.html 200`) y `public/_headers` (nosniff, `Referrer-Policy`, `Permissions-Policy` mínima, anti-clickjacking con `X-Frame-Options: DENY` + `frame-ancestors 'none'` y caché inmutable para `/assets/*`). No se fija una CSP completa para no bloquear Supabase REST, Realtime (`wss://`) ni las imágenes de `option-images`. Vite los copia tal cual a `dist/`.
+
+1. Cloudflare Dashboard → **Workers & Pages → Create → Pages → Connect to Git** → elige este repositorio y la rama `main`.
+2. Configuración de build: *Framework preset* **None** (o Vite) · *Build command* `npm run build` · *Build output directory* `dist` · Node LTS (variable `NODE_VERSION=22` si hiciera falta).
+3. **Environment variables** (Production y Preview): `VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY` del proyecto **de producción**. Nunca la secret/service_role key.
+4. Despliega y anota el dominio (`https://<proyecto>.pages.dev` o dominio propio).
+5. En Supabase (**producción**) → *Edge Functions → Secrets*: crea `ALLOWED_ORIGINS` con los orígenes exactos, separados por coma (p. ej. `https://<proyecto>.pages.dev,https://votaciones.ejemplo.org`). Sin él, las funciones aceptan cualquier origen (`*`).
+6. Supabase → *Authentication → Sign In / Providers*: **Allow new users to sign up = desactivado** (los admins se crean por invitación). En *URL Configuration* pon el dominio publicado como *Site URL*.
+7. Revisa los límites **vigentes** del plan gratuito (conexiones Realtime simultáneas, mensajes/mes, egress, invocaciones de Edge Functions, pausa por inactividad) en la página oficial de precios de Supabase y de Cloudflare Pages antes del evento.
+
+> **Si algún día se usa Vercel:** `_redirects`/`_headers` no aplican; crea un `vercel.json` con `{"rewrites":[{"source":"/(.*)","destination":"/index.html"}]}` y traslada las cabeceras a su clave `headers`.
+
+Operación el día del evento: **[`docs/RUNBOOK_ASAMBLEA.md`](./docs/RUNBOOK_ASAMBLEA.md)**.
+
+## Prueba de estrés (Fase 4)
+
+Se ejecuta **solo contra un proyecto Supabase temporal y desechable** con el mismo esquema (migraciones + Edge Functions), nunca contra producción.
+
+1. Copia `.env.stress.example` → `.env.stress` (ignorado por Git) y complétalo con la URL, ref y publishable key del proyecto temporal, el admin temporal y `PROD_PROJECT_REF_BLOCKLIST` con el ref de producción.
+2. `node scripts/stress-test.mjs` → **dry-run** (por defecto): valida configuración y candados, no hace peticiones.
+3. `node scripts/stress-test.mjs --mode=run --confirm --groups=60 --votes-per-group=2 --wave-size=40` → corrida real.
+
+El script aborta antes de cualquier petición si el destino coincide con la lista bloqueada, con `VITE_SUPABASE_URL` (`.env`/`.env.local`) o con el proyecto vinculado en `supabase/.temp/`. Prueba: oleada concurrente de `cast_vote`, intentos simultáneos del mismo código (`FOR UPDATE` → `NO_VOTES_REMAINING`), reintentos con el mismo `client_request_id` (mismo comprobante), lectores de `get_results_summary` sin fugas, monitor `admin_get_live_participation`, escucha Realtime, voto tardío y verificación matemática. Reporta p50/p95/p99/máx. por operación. Al final desactiva los grupos `[STRESS-…]`.
+
+> Desde una sola IP local, `validate-voter-code` tolera **20 fallos/min y 100/h** (solo cuentan los códigos inválidos); el script usa 4 inválidos por corrida.
 
 ## Variables de entorno
 

@@ -1,0 +1,65 @@
+# Runbook · Sistema IMPULSO en la Asamblea Nacional de Juventudes Scout
+
+Guía operativa para el equipo de la mesa técnica. Complementa [`ARCHITECTURE.md` §14.3](../ARCHITECTURE.md) y el [`README.md`](../README.md).
+
+**Roles sugeridos:** *Operador/a admin* (maneja `/admin`), *Operador/a proyección* (computador del video beam), *Soporte de sala* (ayuda a delegaciones con el código), *Responsable técnico* (Supabase / Cloudflare).
+
+---
+
+## 1. Siete días antes
+
+- [ ] **Supabase activo:** el proyecto de producción figura *ACTIVE_HEALTHY* en el dashboard. Si estuvo inactivo, ábrelo y haz al menos una consulta diaria (el plan gratuito pausa proyectos tras ~7 días sin actividad).
+- [ ] **Límites vigentes revisados** en la página oficial de precios: conexiones Realtime simultáneas, mensajes Realtime, egress, invocaciones de Edge Functions. Comparar con el aforo esperado.
+- [ ] **Prueba de estrés aprobada** (`scripts/stress-test.mjs`) contra un proyecto temporal con el esquema vigente. Sin ella, el sistema no se usa.
+- [ ] **Hosting:** Cloudflare Pages desplegado desde `main`; `/`, `/votar`, `/resultados`, `/admin` y `/proyeccion` cargan en el dominio final (también recargando la página: `_redirects`).
+- [ ] **Secrets de producción:** `CODE_HMAC_SECRET` (≥ 32 caracteres) y `ALLOWED_ORIGINS` con el dominio publicado. Sign Up público **desactivado**.
+- [ ] **Administradores:** cuentas creadas por invitación, fila activa en `admin_users`, contraseña fuerte; cada operador probó su login.
+- [ ] **Grupos y códigos:** delegaciones creadas con su `votes_allowed`; CSV de códigos descargado **una sola vez**, impreso en sobres por delegación y el archivo borrado o guardado cifrado. Nunca enviar códigos por grupos de chat.
+- [ ] **Preguntas:** redactadas en borrador con ≥ 2 opciones y fotos revisadas en celular.
+- [ ] **Orden del día** cargado.
+- [ ] **Datos de prueba:** grupos `[PRUEBA…]`/`[STRESS…]` desactivados y preguntas de prueba archivadas (no se pueden borrar si tienen votos; no cuentan en totales).
+- [ ] **Backup:** exportar la base (`supabase db dump` o Dashboard → Database → Backups) y guardar copia.
+- [ ] **Ensayo general** con 5–10 celulares reales en una red parecida a la del recinto (abrir, votar, cerrar, revelar, proyectar).
+- [ ] **Material impreso de contingencia:** papeletas físicas por pregunta prevista y planilla de conteo (ver §3).
+
+## 2. Día del evento
+
+### 60 minutos antes
+- [ ] Probar el Wi-Fi del recinto y los datos móviles desde 2–3 celulares: abrir `/votar` y `/resultados`.
+- [ ] Computador del video beam: navegador actualizado, energía conectada, suspensión de pantalla desactivada, segundo navegador instalado.
+- [ ] Hotspot de respaldo (celular con plan de datos) listo para el computador admin y el del video beam.
+
+### 15 minutos antes de **cada** votación (calentamiento obligatorio)
+- [ ] Abrir **`/admin` → Control en vivo** y **`/proyeccion`** al menos **5 minutos antes** (Realtime arranca en frío y puede perder los primeros avisos; ambas vistas recargan el estado al conectarse y consultan cada 3 s).
+- [ ] En `/proyeccion`: pulsar **F** (pantalla completa); comprobar el indicador inferior **«En vivo»** (si dice «Respaldo», funciona igual, con hasta 3 s de retraso).
+- [ ] Confirmar en `/admin` que **no** hay otra votación abierta y que la pregunta correcta está en borrador con sus opciones.
+- [ ] Anunciar a la sala: entrar a la dirección publicada → **Votaciones** → ingresar el código del sobre.
+
+### Durante la votación
+1. `/admin` → Preguntas → **Abrir votación** (los cupos de grupos quedan congelados mientras esté abierta).
+2. Seguir la participación «X de Y» y la tabla por delegación (filtro «Solo pendientes»).
+3. Delegación con problemas de código → **Grupos y códigos → Regenerar código** (funciona con la votación abierta; el código anterior deja de servir). Entregar el nuevo en persona.
+4. **Cerrar votación** cuando corresponda → revisar «Ver resultados» → interruptor **Resultados públicos** para revelar en `/proyeccion` y `/resultados`.
+5. Si una pregunta salió mal **con votos**: cerrarla, **archivarla** (con motivo) y crear una nueva. Los votos nunca se editan ni se borran.
+
+## 3. Plan B ante fallos
+
+| Síntoma | Acción inmediata |
+|---|---|
+| Indicador de proyección en «Respaldo» | Nada: sigue actualizando cada 3 s. Si persiste > 2 min, recargar la pestaña. |
+| Wi-Fi del recinto caído | Pedir a la sala usar **datos móviles**. Computadores admin/proyección → hotspot de respaldo. Los votos con corte de red se reintentan solos con el mismo `client_request_id` (no se duplican). |
+| Muchos «Demasiados intentos» (429) al ingresar códigos | Toda la sala comparte IP: el límite cuenta **solo códigos inválidos** (20/min, 100/h por IP). Pedir verificar el código antes de reintentar; esperar el tiempo indicado; usar datos móviles. |
+| Sesión del votante perdida | Volver a ingresar el mismo código (sirve toda la jornada). Los votos ya emitidos se conservan y el cupo restante se respeta. |
+| Supabase caído o pausado (todo falla) | Responsable técnico revisa *status.supabase.com* y el dashboard (restaurar proyecto pausado puede tardar minutos). Si no se recupera en ~10 min → **votación física**: papeletas impresas, conteo por dos personas, registro en acta. Si la pregunta estaba abierta en el sistema, se **archiva** con motivo «votación trasladada a papel». |
+| Cloudflare Pages caído | Servir `dist/` desde un computador en la red local (`npx vite preview --host`) y compartir la IP, o usar el despliegue de respaldo si se configuró. |
+| Video beam / computador de proyección falla | Mostrar resultados desde `/resultados` en otro equipo o leerlos desde `/admin` → «Ver resultados». |
+
+## 4. Cierre post-asamblea
+
+- [ ] Cerrar y, si aplica, archivar todas las preguntas; verificar que ninguna quede `open`.
+- [ ] Exportar resultados para el acta (`/admin` → «Ver resultados» de cada pregunta) y un **dump completo** de la base.
+- [ ] Desactivar todos los grupos (los códigos impresos dejan de servir).
+- [ ] Revocar o desactivar en `admin_users` las cuentas de operadores temporales; cambiar contraseñas de las que se conserven.
+- [ ] Destruir sobres y CSV de códigos sobrantes.
+- [ ] Revisar `audit_log` en busca de acciones inesperadas y anotar incidentes y aprendizajes para la próxima asamblea.
+- [ ] Borrar los proyectos temporales de pruebas que sigan existiendo.

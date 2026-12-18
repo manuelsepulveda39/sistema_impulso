@@ -1,0 +1,14 @@
+# Cloudflare Pages — cabeceras de seguridad (ver README «Despliegue en Cloudflare Pages»).
+# No se fija una CSP completa para no bloquear Supabase (REST https://*.supabase.co, Realtime
+# wss://*.supabase.co, imágenes de option-images). Solo se impide incrustar la app en iframes.
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  X-Frame-Options: DENY
+  Content-Security-Policy: frame-ancestors 'none'
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), browsing-topics=(), fullscreen=(self), clipboard-write=(self)
+  Cross-Origin-Opener-Policy: same-origin
+
+# Archivos con hash en el nombre: caché larga e inmutable.
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
