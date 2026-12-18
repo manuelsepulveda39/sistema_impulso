@@ -1,0 +1,6 @@
+# Finales de línea LF en el repositorio (scripts SQL, shell y TS consistentes en Windows/Mac/Linux)
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.webp binary
+*.pdf binary

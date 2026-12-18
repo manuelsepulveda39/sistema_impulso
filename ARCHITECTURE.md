@@ -7,7 +7,7 @@
 | Sistema | Sistema IMPULSO |
 | Evento | Asamblea Nacional de Juventudes Scout — Scouts de Colombia / Red de Jóvenes - Scouts de Colombia |
 | Equipo | Comisión Regional de Proyectos — Región Antioquia Scout 2026 |
-| Fase actual | **Fase 0 — Contrato técnico** (sin código fuente todavía) |
+| Fase actual | **Fase 1 completada** (BD y Edge Functions desplegadas y probadas en la nube el 2026-12-18) → siguiente: **Fase 2 — MVP votantes** |
 | Presupuesto de infraestructura | **$0 USD** (planes gratuitos que no entren en suspensión durante el evento) |
 | Zona horaria de referencia | `America/Bogota` (UTC−5). La base de datos guarda todo en `timestamptz` (UTC). |
 
@@ -102,9 +102,10 @@ Plataforma web para la Asamblea Nacional de Juventudes Scout que permite:
             │                        SUPABASE                          │
             │  ┌──────────────┐  ┌──────────────┐  ┌────────────────┐  │
             │  │ Edge Function│  │  PostgREST   │  │ Realtime       │  │
-            │  │ voter-login  │  │  /rpc/*      │  │ Broadcast      │  │
-            │  │ (rate limit, │  │  (anon solo  │  │ (admin +       │  │
-            │  │  pepper)     │  │  RPC permit.)│  │  proyección)   │  │
+            │  │ validate-    │  │  /rpc/*      │  │ Broadcast      │  │
+            │  │ voter-code + │  │  (anon solo  │  │ (admin +       │  │
+            │  │ admin-manage-│  │  RPC permit.)│  │  proyección)   │  │
+            │  │ group-code   │  │              │  │                │  │
             │  └──────┬───────┘  └──────┬───────┘  └───────▲────────┘  │
             │         │ service_role    │                  │ trigger   │
             │  ┌──────▼─────────────────▼──────────────────┴────────┐  │
@@ -117,7 +118,7 @@ Plataforma web para la Asamblea Nacional de Juventudes Scout que permite:
             └──────────────────────────────────────────────────────────┘
 ```
 
-**Flujo de voto (resumen):** código → Edge Function `voter-login` (rate limit + validación) → token de sesión opaco en `sessionStorage` → RPC `cast_vote` por cada voto individual → comprobante corto.
+**Flujo de voto (resumen):** código → Edge Function `validate-voter-code` (rate limit + HMAC + validación) → token de sesión opaco en `sessionStorage` → RPC `cast_vote` por cada voto individual → comprobante corto.
 
 ---
 
@@ -162,12 +163,15 @@ sistema_impulso/
 │   │   └── database.types.ts  # Generado con `supabase gen types typescript` (no editar a mano)
 │   └── main.tsx
 ├── supabase/
-│   ├── config.toml
-│   ├── migrations/            # SQL versionado (Fase 1)
-│   ├── seed.sql               # Datos de prueba (nunca códigos reales)
-│   ├── tests/                 # Pruebas pgTAP: doble voto, cupos, visibilidad, RLS
+│   ├── config.jsonc           # Config del CLI (formato JSONC del CLI v3; equivale al antiguo config.toml)
+│   ├── migrations/            # SQL versionado (Fase 1) — ver §8.3
+│   ├── seed.sql               # Datos de prueba SOLO locales (nunca códigos reales)
+│   ├── tests/database/        # Pruebas pgTAP: doble voto, cupos, visibilidad, RLS
 │   └── functions/
-│       └── voter-login/       # Edge Function: rate limit + validate_voter_code
+│       ├── .env.example       # Secretos locales de funciones (copiar a functions/.env)
+│       ├── _shared/           # env, CORS/HTTP, códigos + HMAC, cliente privilegiado
+│       ├── validate-voter-code/      # Votantes: rate limit + HMAC + validate_voter_code
+│       └── admin-manage-group-code/  # Admin: crear grupos / regenerar códigos
 └── scripts/
     └── stress/                # Prueba de estrés de cast_vote (Fase 4)
 ```
@@ -232,7 +236,7 @@ features/<feature>/
 
 - Overlay/pantalla **"VOTACIONES"** con campo "Ingresa tu código de votación" y botón **INGRESAR**.
 - El campo normaliza la entrada: mayúsculas, sin espacios ni guiones, teclado apropiado (`autocapitalize="characters"`, `autocomplete="off"`, `inputmode` según formato del código).
-- El código se valida **en servidor** (Edge Function `voter-login`). Si es válido, se guarda en `sessionStorage` (clave `impulso.voter`):
+- El código se valida **en servidor** (Edge Function `validate-voter-code`). Si es válido, se guarda en `sessionStorage` (clave `impulso.voter`):
   ```json
   { "token": "<opaco>", "groupName": "Región Antioquia Scout", "votesAllowed": 2, "expiresAt": "<ISO>" }
   ```
@@ -398,17 +402,19 @@ Una sesión es válida si: existe `token_hash`, `revoked_at IS NULL`, `expires_a
 | `description` | text null | Texto extenso permitido |
 | `status` | text not null default `'draft'` | CHECK in (`'draft'`, `'open'`, `'closed'`, `'archived'`) |
 | `results_visible` | boolean not null default false | Solo puede ser `true` si `status = 'closed'` (CHECK) |
-| `allow_repeat_option` | boolean not null default true | Si `false`: un grupo no puede votar dos veces la misma opción (ver nota en [§10.2](#102-flujo-transaccional-de-cast_vote)) |
-| `total_votes_enabled_snapshot` | int null | Suma de `votes_allowed` de grupos activos, congelada al abrir y recalculada/confirmada al cerrar |
+| `allow_repeat_option` | boolean not null default true | Si `false`: un grupo no puede votar dos veces la misma opción (ver nota en [§10.2](#102-flujo-transaccional-de-cast_vote)). **Fase 1: CHECK `allow_repeat_option = true`** hasta implementar D8, para que la regla nunca se ignore en silencio. |
+| `max_votes_per_group` | smallint null | D4: tope opcional por pregunta (1–50). Cupo efectivo = `LEAST(votes_allowed, max_votes_per_group)`. Solo editable en `draft`. |
+| `total_votes_enabled_snapshot` | int null | Suma de cupos efectivos de grupos activos, congelada al abrir y recalculada/confirmada al cerrar |
 | `display_order` | int not null default 0 | |
 | `opened_at`, `closed_at` | timestamptz null | |
 | `created_at`, `updated_at` | timestamptz | |
 
 - CHECK: `results_visible = false OR status = 'closed'`. (Al archivar, `results_visible` vuelve a `false`, o la regla se amplía si se decide mostrar archivadas.)
 - Índice: `(status, display_order)`.
-- *Opcional por decidir:* índice único parcial `ON questions ((true)) WHERE status = 'open'` para garantizar **una sola pregunta abierta a la vez** (ver [§16](#16-decisiones-abiertas--por-confirmar)).
+- **Implementado (D5):** índice único parcial `questions_single_open_uidx ON questions ((true)) WHERE status = 'open'` → **una sola pregunta abierta a la vez**. Se elimina con una migración si la asamblea decide lo contrario.
 - **Snapshot:** el denominador histórico ("55 de 55") se lee siempre de `total_votes_enabled_snapshot`; cambios posteriores en grupos o cupos no alteran preguntas cerradas.
-- Trigger: rechaza `UPDATE` de `title`, `description`, `allow_repeat_option` y `DELETE` si existen filas en `ballot_receipts` para la pregunta (`ERRCODE` → `QUESTION_HAS_VOTES`).
+- Trigger `questions_guard`: solo permite las transiciones `draft→open`, `draft→archived`, `open→closed`, `closed→archived`; rechaza editar `title`, `description`, `allow_repeat_option`, `max_votes_per_group` y el `DELETE` si existen filas en `ballot_receipts` (`QUESTION_HAS_VOTES`); en `closed`/`archived` el contenido no se edita (`QUESTION_NOT_EDITABLE`).
+- Privilegios de columna: el admin solo inserta/actualiza `id, title, description, allow_repeat_option, max_votes_per_group, display_order`; `status`, `results_visible`, snapshot y fechas cambian **solo** por RPC `admin_*`.
 
 #### `question_options`
 
@@ -417,12 +423,13 @@ Una sesión es válida si: existe `token_hash`, `revoked_at IS NULL`, `expires_a
 | `id` | uuid PK | |
 | `question_id` | uuid not null | FK → `questions(id)` ON DELETE CASCADE (solo aplica si no hay votos) |
 | `label` | text not null | |
-| `image_url` | text null | Ruta en bucket `option-images` |
+| `image_path` | text null | Ruta del objeto **dentro** del bucket `option-images` (no URL completa; el frontend arma la URL pública). Sin `/` inicial ni `..` |
 | `display_order` | int not null default 0 | |
 
 - `UNIQUE (question_id, id)` → permite FK compuesta desde `votes` que **garantiza a nivel de BD que la opción pertenece a la pregunta**.
 - Índice `(question_id, display_order)`.
-- Mismo trigger de bloqueo: no se inserta, edita ni elimina una opción si la pregunta tiene votos o no está en `draft` (*por confirmar si se permite corregir ortografía de `label` en `open` sin votos*).
+- Trigger `question_options_guard`: altas y bajas solo con la pregunta en `draft`; `label`/`image_path`/orden editables en `draft` u `open` **mientras no haya votos** (corrección de erratas); nada se toca si hay votos.
+- El admin puede enviar el `id` al insertar (permite subir la foto a `{question_id}/{option_id}-{uuid}.webp` antes de crear la fila).
 
 #### `ballot_receipts` (auditoría y control de cupo)
 
@@ -449,11 +456,12 @@ Una sesión es válida si: existe `token_hash`, `revoked_at IS NULL`, `expires_a
 | `id` | uuid PK | Aleatorio (nunca secuencial) |
 | `question_id` | uuid not null | |
 | `option_id` | uuid not null | FK compuesta `(question_id, option_id)` → `question_options(question_id, id)` |
-| `created_at` | timestamptz | Ver nota de anonimato abajo |
+| `created_at` | timestamptz | **Truncado a la hora (UTC)**: `date_trunc('hour', now(), 'UTC')` |
 
 - **Sin `voter_group_id`**: voto secreto por defecto.
 - Índice `(question_id, option_id)` para el conteo agregado.
-- **Nota de anonimato:** si `votes.created_at` y `ballot_receipts.submitted_at` tienen precisión de microsegundos, ambas filas se pueden correlacionar trivialmente. Mitigación en Fase 1: `votes.created_at` se trunca (p. ej. a la hora) o se omite, y la tabla no se expone a nadie salvo RPC de agregación. Ver límites de este anonimato en [§12.5](#125-alcance-real-del-voto-secreto).
+- **Nota de anonimato:** si `votes.created_at` y `ballot_receipts.submitted_at` tuvieran precisión de microsegundos, ambas filas se correlacionarían trivialmente. Por eso `votes.created_at` se guarda truncado a la hora y la tabla no se expone a nadie salvo RPC de agregación. Ver límites de este anonimato en [§12.5](#125-alcance-real-del-voto-secreto).
+- `votes` y `ballot_receipts` son **inmutables**: triggers rechazan `UPDATE`, `DELETE` y `TRUNCATE` para cualquier rol (`IMMUTABLE_RECORD`).
 
 #### `agenda_items`
 
@@ -473,14 +481,40 @@ Lectura pública (RLS `SELECT` para `anon`), escritura solo admin.
 
 | Columna | Tipo | Notas |
 |---|---|---|
-| `bucket_key` | text | Hash de IP (y opcionalmente huella de dispositivo); nunca la IP en claro |
-| `window_start` | timestamptz | Ventana fija (p. ej. 1 min / 15 min) |
-| `attempts` | int | |
-| PK | `(bucket_key, window_start)` | Limpieza periódica de ventanas antiguas |
+| `bucket_key` | text | HMAC-SHA256 de la IP (`login-ip:<ip>`) con `CODE_HMAC_SECRET`; nunca la IP en claro |
+| `window_start` | timestamptz | Ventana fija de 1 minuto |
+| `attempts` | int | Solo intentos **fallidos** (`INVALID_CODE`) |
+| PK | `(bucket_key, window_start)` | Limpieza oportunista de ventanas > 2 h |
 
-Solo accesible por `service_role` (Edge Function).
+Solo accesible dentro de `validate_voter_code` (service_role).
 
-### 8.3 Tablas de fases futuras (esquema conceptual, no se migran en Fase 1)
+#### `audit_log` (acciones administrativas)
+
+| Columna | Tipo | Notas |
+|---|---|---|
+| `id` | uuid PK | |
+| `actor_id` | uuid null | `auth.uid()` del admin (o el `p_actor_id` que pasa la Edge Function) |
+| `action` | text | `question.open`, `question.close`, `question.reveal`, `question.hide`, `question.archive`, `group.create`, `group.regenerate_code`, `group.revoke_sessions` |
+| `entity`, `entity_id` | text, uuid | |
+| `details` | jsonb | Nunca contiene códigos ni opciones votadas |
+| `created_at` | timestamptz | |
+
+Lectura solo para admins (RLS); escritura solo desde RPCs.
+
+### 8.3 Migraciones de la Fase 1
+
+| Archivo (`supabase/migrations/`) | Contenido |
+|---|---|
+| `20261218120000_core_schema.sql` | pgcrypto, deny-by-default de privilegios futuros, esquema `app_private` y helpers, todas las tablas, constraints e índices. |
+| `20261218120100_integrity_rules.sql` | Triggers de ciclo de vida, bloqueo de edición con votos, congelamiento de grupos (D6) e inmutabilidad. |
+| `20261218120200_voter_rpcs.sql` | `validate_voter_code`, `get_voter_context`, `cast_vote`, `logout_voter`, `get_results_summary`. |
+| `20261218120300_admin_rpcs.sql` | `is_admin`, `admin_*` y `svc_*`. |
+| `20261218120400_security_rls.sql` | RLS en todas las tablas, privilegios por columna y `GRANT EXECUTE` mínimos. |
+| `20261218120500_storage_realtime.sql` | Bucket `option-images` + políticas; Broadcast desde triggers. |
+
+El esquema `app_private` **no** está en `api.schemas`: PostgREST no lo expone.
+
+### 8.4 Tablas de fases futuras (esquema conceptual, no se migran en Fase 1)
 
 #### `floor_requests` — Pedir la palabra
 
@@ -522,24 +556,33 @@ Solo accesible por `service_role` (Edge Function).
 
 | Nombre | Tipo | Ejecuta | Descripción |
 |---|---|---|---|
-| `voter-login` | Edge Function | público | Normaliza el código, aplica rate limiting, calcula HMAC con el pepper secreto y llama a `validate_voter_code` con `service_role`. Devuelve token opaco + datos del grupo. |
-| `validate_voter_code(p_code_hash, p_user_agent)` | RPC | **solo `service_role`** | Busca el grupo por `code_hash`, verifica `is_active`, crea `voter_sessions` y retorna `{ token, group_name, votes_allowed, expires_at }`. `REVOKE EXECUTE` a `anon` y `authenticated` para que el rate limit no se pueda saltar llamando la RPC directo. |
-| `get_voter_context(p_session_token)` | RPC | `anon` | Valida la sesión y devuelve grupo, `votes_allowed` y, para cada pregunta abierta, `votes_used`/`votes_remaining`. |
+| `validate-voter-code` | Edge Function (`verify_jwt = false`) | público | `POST { code }`. Normaliza el código, calcula `HMAC(código)` y `HMAC(IP)` con `CODE_HMAC_SECRET` y llama a `validate_voter_code` con la clave privilegiada. Responde `{ ok, session: { token, groupName, votesAllowed, expiresAt } }` o `{ ok: false, error: { code, retryAfter? } }` (401 `INVALID_CODE`, 403 `GROUP_INACTIVE`, 429 `RATE_LIMITED` + `Retry-After`). |
+| `validate_voter_code(p_code_hash, p_rate_key)` | RPC | **solo `service_role`** | Aplica el rate limit, busca el grupo por `code_hash`, verifica `is_active`, crea `voter_sessions` y retorna jsonb `{ ok, session_token, group_name, votes_allowed, expires_at }`. Devuelve los errores como datos (no excepciones) para que el intento fallido quede registrado. `REVOKE EXECUTE` a `anon`/`authenticated`: el rate limit y el HMAC no se pueden saltar. |
+| `get_voter_context(p_session_token)` | RPC | `anon` | Valida la sesión y devuelve `group_name`, `votes_allowed`, `session_expires_at` y `open_questions[]` con `votes_quota`, `votes_used`, `votes_remaining` y opciones (sin conteos). |
 | `cast_vote(p_session_token, p_question_id, p_option_id, p_client_request_id)` | RPC | `anon` | Voto individual atómico e idempotente ([§10.2](#102-flujo-transaccional-de-cast_vote)). |
-| `logout_voter(p_session_token)` | RPC | `anon` | Marca `revoked_at`. |
-| `get_public_questions()` | RPC | `anon` | Preguntas `open`/`closed` con opciones (sin conteos). |
-| `get_results_summary(p_question_id uuid default null)` | RPC | `anon` | Participación de todas (o una) pregunta pública; conteos por opción **solo** si `closed` y `results_visible`. |
-| `get_agenda()` | RPC o `SELECT` con RLS | `anon` | Orden del día. |
+| `logout_voter(p_session_token)` | RPC | `anon` | Marca `revoked_at` (silencioso si el token no existe). |
+| `get_results_summary(p_question_id uuid default null)` | RPC | `anon` | Preguntas `open`/`closed` con participación (`votes_cast`, `votes_enabled`, `groups_voted`) y opciones; el campo `votes` por opción **solo** aparece si `closed` y `results_visible`. Sirve a `/resultados` y `/proyeccion`. |
+| `agenda_items` | `SELECT` directo con RLS | `anon` | Orden del día (única tabla legible por el público). |
 
-### 9.2 Administración (requieren `is_admin()`)
+### 9.2 Administración
 
-`admin_create_groups(jsonb)` (devuelve los códigos en claro **una única vez**), `admin_regenerate_code(p_group_id)`, `admin_update_group(...)`, `admin_open_question(p_id)`, `admin_close_question(p_id)`, `admin_set_results_visible(p_id, p_visible)`, `admin_archive_question(p_id)`, `admin_reorder_agenda(jsonb)`, `admin_get_live_participation()`. Las operaciones CRUD simples (agenda, opciones en `draft`) pueden hacerse con `supabase.from()` bajo RLS de admin.
+**RPCs (usuario autenticado; cada una verifica `is_admin()` y lanza `NOT_ADMIN`):**
+`admin_open_question(id)`, `admin_close_question(id)`, `admin_set_results_visible(id, visible)`, `admin_archive_question(id, reason?)`, `admin_get_live_participation()`, `admin_get_question_results(id)` (solo `closed`/`archived`), `admin_revoke_group_sessions(group_id)`, `admin_reorder_agenda(ids[])`, `admin_reorder_questions(ids[])`, `admin_reorder_options(question_id, ids[])`.
 
-> La generación de códigos y el HMAC requieren el pepper; por eso `admin_create_groups` y `admin_regenerate_code` se exponen a través de una Edge Function de admin (verifica JWT + `is_admin()`), o el pepper se guarda en **Supabase Vault** y la RPC lo lee internamente. Decisión de implementación de la Fase 1; en ningún caso el pepper llega al navegador.
+**CRUD directo con `supabase.from()` bajo RLS de admin:** agenda, preguntas y opciones (con los límites de columna y los triggers de §8.2), y `voter_groups` (solo `name`, `votes_allowed`, `is_active`; al leer, pedir columnas explícitas: `code_hash` no es legible y `select('*')` falla).
+
+**Edge Function `admin-manage-group-code`** (los códigos requieren el pepper, que solo vive en Edge Functions; no se usa Vault):
+
+| Acción | Cuerpo | Respuesta |
+|---|---|---|
+| Crear grupos (1–300, atómico) | `{ action: "create", groups: [{ name, votesAllowed, isActive? }] }` | `{ ok, groups: [{ id, name, votesAllowed, isActive, code: "ABCD-EFGH" }] }` |
+| Regenerar código | `{ action: "regenerate", groupId }` | `{ ok, group: { id, name, codeVersion, revokedSessions, code } }` |
+
+La función valida **ella misma** el `Authorization: Bearer <access_token>` con `auth.getUser()`, exige fila activa en `admin_users` (RPC `svc_get_active_admin`) y, si `REQUIRE_ADMIN_MFA=true`, el claim `aal = aal2`. Luego llama a `svc_create_voter_groups` / `svc_regenerate_group_code` (solo `service_role`). Los códigos en claro se devuelven **una sola vez** con `Cache-Control: no-store`.
 
 ### 9.3 Códigos de error estables
 
-Las RPCs lanzan errores con mensaje = código estable (y `ERRCODE` personalizado, p. ej. clase `P0001` con `HINT`). El frontend los traduce en `lib/errors.ts`.
+Las RPCs lanzan `RAISE EXCEPTION '<CÓDIGO>' USING ERRCODE = 'P0001'` (a veces con `DETAIL` en español). PostgREST lo devuelve como HTTP 400 con `{ "code": "P0001", "message": "<CÓDIGO>" }`; supabase-js lo expone en `error.message`. Las Edge Functions responden `{ ok: false, error: { code } }`. El frontend traduce **códigos**, nunca mensajes, en `lib/errors.ts`.
 
 | Código | Significado | Mensaje UI sugerido |
 |---|---|---|
@@ -556,19 +599,38 @@ Las RPCs lanzan errores con mensaje = código estable (y `ERRCODE` personalizado
 | `QUESTION_HAS_VOTES` | Edición/eliminación bloqueada | "La pregunta ya tiene votos: archívala y crea una nueva." |
 | `INVALID_TRANSITION` | Cambio de estado no permitido | "Transición de estado no permitida." |
 | `NOT_ADMIN` | Sin permisos | "No autorizado." |
+| `INVALID_REQUEST` | Parámetros ausentes o mal formados | "Solicitud no válida." |
+| `QUESTION_NOT_FOUND` | La pregunta no existe | "La pregunta no existe." |
+| `QUESTION_NEEDS_OPTIONS` | Abrir con menos de 2 opciones | "Agrega al menos 2 opciones antes de abrir." |
+| `ANOTHER_QUESTION_OPEN` | Ya hay una votación abierta (D5) | "Cierra la votación abierta antes de abrir otra." |
+| `NO_ACTIVE_GROUPS` | No hay grupos activos al abrir | "No hay grupos activos habilitados para votar." |
+| `QUESTION_NOT_EDITABLE` | Contenido bloqueado por estado | "Esta pregunta ya no se puede editar." |
+| `QUESTION_NOT_CLOSED` | Resultados de admin pedidos con la pregunta abierta | "Cierra la votación para ver los resultados." |
+| `GROUPS_LOCKED_DURING_VOTING` | Cambio de cupos/grupos con votación abierta (D6) | "Cierra la votación antes de modificar grupos o cupos." |
+| `GROUP_NAME_TAKEN` | Nombre de grupo repetido | "Ya existe un grupo con ese nombre." |
+| `GROUP_NOT_FOUND` | Grupo inexistente | "El grupo no existe." |
+| `CODE_COLLISION` | Colisión de hash al generar códigos (la función reintenta 3 veces) | "No se pudo generar el código, intenta de nuevo." |
+| `IMMUTABLE_RECORD` | Intento de modificar votos/comprobantes | — (no debería verse en la UI) |
+| `UNAUTHENTICATED` / `MFA_REQUIRED` | Edge Function de admin sin JWT válido / sin aal2 | "Inicia sesión de nuevo." / "Completa la verificación en dos pasos." |
+| `INVALID_ACTION`, `DUPLICATE_NAME_IN_BATCH` | Edge Function de admin: acción desconocida / nombres repetidos en el lote | "Solicitud no válida." / "Hay nombres repetidos en la lista." |
+| `SERVER_MISCONFIGURED`, `INTERNAL_ERROR`, `METHOD_NOT_ALLOWED` | Fallos de configuración o del servidor | "Error del servidor. Avisa a la mesa técnica." |
 
 ### 9.4 Contrato de respuesta de `cast_vote`
 
 ```json
 {
   "receipt_code": "K7P-4QX",
+  "question_id": "…",
   "vote_seq": 1,
   "votes_allowed": 2,
   "votes_remaining": 1,
+  "submitted_at": "2026-…T…Z",
   "server_time": "2026-…T…Z",
   "idempotent_replay": false
 }
 ```
+
+`votes_allowed` es el **cupo efectivo** de la pregunta (`LEAST(votes_allowed, max_votes_per_group)`) y `votes_remaining` se recalcula en servidor (también en un reintento idempotente).
 
 ---
 
@@ -592,8 +654,8 @@ Las RPCs lanzan errores con mensaje = código estable (y `ERRCODE` personalizado
 3. **Bloquear el grupo:** `SELECT votes_allowed FROM voter_groups WHERE id = v_group_id FOR UPDATE;`
    Serializa únicamente las peticiones simultáneas **del mismo grupo/código** (p. ej. dos celulares de la misma delegación) sin frenar a los demás.
 4. **Re-verificar idempotencia tras el lock.** Dos reintentos con el mismo `client_request_id` pueden pasar el paso 2 a la vez; el segundo debe volver a mirar después de obtener el lock. Como red de seguridad adicional, una `unique_violation` sobre `client_request_id` se captura y se resuelve como en el paso 2.
-5. **Validar pregunta y opción:** la pregunta existe y `status = 'open'` (→ `QUESTION_NOT_OPEN`); `p_option_id` pertenece a `p_question_id` (→ `INVALID_OPTION`; la FK compuesta de `votes` lo garantiza también).
-6. **Verificar cupo:** `v_used := count(*) FROM ballot_receipts WHERE question_id = … AND voter_group_id = …` (usa el índice único). Si `v_used >= votes_allowed` → `NO_VOTES_REMAINING`.
+5. **Validar pregunta y opción:** `SELECT … FROM questions WHERE id = … FOR SHARE` → existe y `status = 'open'` (→ `QUESTION_NOT_OPEN`); `p_option_id` pertenece a `p_question_id` (→ `INVALID_OPTION`; la FK compuesta de `votes` lo garantiza también). El `FOR SHARE` hace que `admin_close_question` (que toma `FOR UPDATE`) espere a los votos en curso y que los votos posteriores vean la pregunta ya cerrada: no hay votos "después del cierre".
+6. **Verificar cupo:** `v_used := count(*) FROM ballot_receipts WHERE question_id = … AND voter_group_id = …` (usa el índice único). Si `v_used >= LEAST(votes_allowed, max_votes_per_group)` → `NO_VOTES_REMAINING`.
    - **Nota `allow_repeat_option = false`:** como `ballot_receipts` no guarda la opción (para no romper el secreto), esta regla requiere una tabla auxiliar `ballot_option_marks(question_id, voter_group_id, option_hash)` con `option_hash = HMAC(option_id, sal por pregunta)` y `UNIQUE (question_id, voter_group_id, option_hash)`. Debilita parcialmente el secreto, por lo que **no se implementa en la Fase 1** salvo que se confirme la necesidad.
 7. **Insertar** en `ballot_receipts` (`vote_seq = v_used + 1`, `receipt_code` aleatorio) y en `votes` (sin referencia al grupo), dentro de la misma transacción.
 8. **Retornar** `receipt_code`, `vote_seq`, `votes_allowed`, `votes_remaining = votes_allowed − vote_seq`, `server_time`.
@@ -618,13 +680,16 @@ Garantías finales a nivel de BD, independientes de la lógica: `UNIQUE (questio
 | Cliente | Mecanismo | Frecuencia | Motivo |
 |---|---|---|---|
 | Votantes (celulares) | **Polling** de `get_results_summary` / `get_voter_context` | 5–10 s con *jitter* aleatorio, solo con la pestaña visible (Page Visibility API), *backoff* ante errores | Cientos de celulares con WebSocket abierto podrían agotar el límite de conexiones Realtime concurrentes del plan gratuito. |
-| `/proyeccion` | **Realtime Broadcast** (canal `participation:{question_id}`) + polling de respaldo cada 5 s | Evento por voto (o agrupado) | Una sola pantalla; requiere sensación "en vivo". |
-| `/admin/monitor` | **Realtime Broadcast** (canal privado de admin) | Evento por voto | Pocas conexiones. |
+| `/proyeccion` | **Realtime Broadcast** (tópico público `impulso:public`) + polling de respaldo cada 5 s | Evento por voto | Una sola pantalla; requiere sensación "en vivo". |
+| `/admin/monitor` | **Realtime Broadcast** (mismo tópico) + `admin_get_live_participation()` para el detalle por grupo | Evento por voto | Pocas conexiones. |
 
-- El Broadcast se emite desde la BD (trigger `AFTER INSERT` en `ballot_receipts` con `realtime.send(...)`) y **solo lleva participación** (`votes_cast`, `votes_enabled`), nunca conteos por opción mientras la pregunta está abierta.
-- Los cambios de estado (`open`, `closed`, `results_visible`) también se emiten por Broadcast para que la proyección dispare la animación de revelación.
-- Canales de admin: privados con políticas RLS sobre `realtime.messages` restringidas a `is_admin()`.
+- El Broadcast se emite desde la BD con `realtime.send(payload, event, 'impulso:public', false)`:
+  - `participation` (trigger `AFTER INSERT` en `ballot_receipts`) → `{ question_id, votes_cast, votes_enabled, groups_voted }`;
+  - `question_state` (trigger en cambios de `status`/`results_visible`) → `{ question_id, status, results_visible }`, para que la proyección dispare la revelación y luego pida `get_results_summary`.
+- **Nunca** se emiten conteos por opción. Como el contenido es público, el tópico es público (`private = false`): suscribirse requiere solo la Publishable key. Si en el futuro se emiten datos sensibles, crear un tópico privado con políticas RLS sobre `realtime.messages` restringidas a `is_admin()`.
+- `realtime.send` se ejecuta dentro de un bloque que captura errores: **si Realtime falla, el voto no se revierte**.
 - Si hay degradación de Realtime, todos los clientes siguen funcionando por polling: **Realtime es una mejora, no una dependencia**.
+- **Arranque en frío (observado en la prueba en la nube del 2026-12-18):** la primera suscripción del día "despierta" Realtime (partición diaria de `realtime.messages` + replicación). Los mensajes emitidos en el primer ~1–2 s se pierden: se perdió la apertura y no se entregaron 2 avisos de participación, aunque la BD sí los generó. Con Realtime "caliente" la entrega es fiable. Por eso: al recibir `SUBSCRIBED`, el cliente **siempre** vuelve a pedir el estado completo (`get_results_summary`) y mantiene el polling de respaldo; y `/proyeccion` y `/admin/monitor` se abren minutos antes de cada votación.
 
 ---
 
@@ -636,12 +701,14 @@ Garantías finales a nivel de BD, independientes de la lógica: `UNIQUE (questio
 - `anon` **no** tiene `SELECT`/`INSERT`/`UPDATE`/`DELETE` sobre `voter_groups`, `voter_sessions`, `ballot_receipts`, `votes`, `voter_login_attempts`, `admin_users`. Toda interacción pasa por RPCs `SECURITY DEFINER` con `GRANT EXECUTE` explícito; al resto de funciones se les hace `REVOKE EXECUTE ... FROM public, anon`.
 - Lectura pública directa permitida solo en: `agenda_items` y, en Fase 5, `projects WHERE is_published`.
 - Funciones `SECURITY DEFINER` siempre con `search_path` fijo y nombres calificados por esquema.
-- Considerar mover las RPCs internas a un esquema no expuesto por PostgREST y exponer solo las públicas.
+- Helpers internos en el esquema `app_private` (no expuesto por PostgREST, sin `USAGE` para `anon`/`authenticated`). Los triggers que consultan otras tablas son `SECURITY DEFINER` para funcionar aunque el admin no tenga acceso a `ballot_receipts`.
+- `ALTER DEFAULT PRIVILEGES` revoca de `anon`/`authenticated` (y `EXECUTE` de `PUBLIC`) los privilegios por defecto de Supabase sobre objetos **futuros**: cada tabla o función nueva exige `GRANT` explícito en su migración.
+- Privilegios por columna: el admin no puede leer `voter_groups.code_hash` ni escribir `questions.status`/`results_visible`/snapshot.
 
 ### 12.2 Administradores
 
 - Supabase Auth (correo + contraseña) con **MFA TOTP** recomendado; registro público deshabilitado (los admins se invitan).
-- Políticas y RPCs de admin verifican `is_admin()` (y, si se habilita MFA obligatorio, `auth.jwt()->>'aal' = 'aal2'`).
+- Políticas y RPCs de admin verifican `is_admin()`. La Edge Function `admin-manage-group-code` valida el token con Auth y el registro activo en `admin_users` dentro de la propia función, y exige `aal2` si `REQUIRE_ADMIN_MFA=true`. *Pendiente:* exigir `aal2` también en `is_admin()` cuando se confirme que el plan permite MFA TOTP.
 - Ocultar `/admin` en el frontend **no** es seguridad; la seguridad está en la BD.
 - La clave `service_role` (o *secret key*) **nunca** va al frontend, al repositorio ni a variables `VITE_*`. Solo vive en los secretos de Edge Functions.
 
@@ -649,13 +716,15 @@ Garantías finales a nivel de BD, independientes de la lógica: `UNIQUE (questio
 
 - Generados con CSPRNG, alfabeto sin caracteres ambiguos (sin `O/0`, `I/1/L`), p. ej. `ABCDEFGHJKMNPQRSTUVWXYZ23456789` (31 símbolos). Con 8 caracteres ≈ 8,5 × 10¹¹ combinaciones (formato final en [§16](#16-decisiones-abiertas--por-confirmar)).
 - Se almacenan como **HMAC-SHA256 con pepper secreto** (no SHA-256 simple): es determinista (permite búsqueda indexada por `code_hash`) y, si la base se filtrara, sin el pepper no se pueden probar códigos por fuerza bruta offline. No se usa bcrypt/argon2 con sal por fila porque impediría la búsqueda directa.
-- Normalización idéntica en generación y validación (mayúsculas, sin espacios/guiones).
+- Normalización idéntica en generación y validación (mayúsculas, sin espacios/guiones/puntos). Se presentan como `XXXX-XXXX`.
+- Mensaje firmado: `HMAC-SHA256(CODE_HMAC_SECRET, "voter-code:v1:" + código)`; IP: `HMAC-SHA256(CODE_HMAC_SECRET, "login-ip:" + ip)`. Implementado una sola vez en `supabase/functions/_shared/codes.ts`. **Cambiar el secreto o el prefijo invalida todos los códigos emitidos.**
 - Regenerar un código incrementa `code_version` e invalida todas las sesiones del grupo.
 
 ### 12.4 Rate limiting
 
-- Edge Function `voter-login`: límite por hash de IP (p. ej. 10 intentos/min y 30/15 min), registrado en `voter_login_attempts`. Respuesta `RATE_LIMITED` con `retry_after`.
-- **Riesgo de NAT compartida:** en el auditorio muchos celulares pueden salir por la **misma IP pública** (Wi-Fi del evento). Los umbrales deben calibrarse para no bloquear a toda la sala; se combina con un límite por huella de dispositivo y la alta entropía del código es la defensa principal.
+- Implementado en `validate_voter_code` (llamada solo desde la Edge Function `validate-voter-code`): por `HMAC(IP)`, **solo cuentan los intentos fallidos**, máximo **20 por minuto y 100 por hora**. Respuesta `RATE_LIMITED` con `retry_after` (y cabecera `Retry-After`). Los umbrales son constantes en la RPC y se ajustan tras la Fase 4.
+- **Riesgo de NAT compartida:** en el auditorio muchos celulares pueden salir por la **misma IP pública** (Wi-Fi del evento). Por eso los ingresos correctos no consumen cupo y los umbrales son holgados: la defensa principal es la entropía del código (31⁸ ≈ 8,5 × 10¹¹ combinaciones para ~100 códigos válidos).
+- La IP se toma del primer valor de `x-forwarded-for`, que un atacante podría falsificar para rotar de bucket. Se acepta porque el rate limit es una defensa secundaria; no usarlo como única protección.
 - `cast_vote` no necesita rate limit fuerte: exige un token válido y el cupo es finito.
 
 ### 12.5 Alcance real del voto secreto
@@ -737,6 +806,8 @@ Referencias aproximadas que **cambian con el tiempo** y deben confirmarse en la 
 - [ ] **Backup** previo (`supabase db dump` / `pg_dump`) — el plan gratuito no ofrece restauración puntual (PITR).
 - [ ] Probar en sala: Wi-Fi del evento + datos móviles, proyector en 16:9, un voto de prueba en una pregunta de ensayo que luego se **archiva**.
 - [ ] Confirmar que no hay grupos ni cupos pendientes de modificar (quedan bloqueados mientras haya una pregunta abierta).
+- [ ] Abrir `/proyeccion` y `/admin/monitor` al menos 5 minutos antes de la primera votación (Realtime en frío, ver §11).
+- [ ] Verificar que los grupos/preguntas `[PRUEBA-NUBE]` de los ensayos estén desactivados/archivados (los votos de prueba son inmutables y no se borran; no afectan denominadores ni resultados públicos).
 - [ ] Mesa de soporte con un admin para regenerar códigos o revocar sesiones.
 
 **Después del evento**
@@ -746,9 +817,34 @@ Referencias aproximadas que **cambian con el tiempo** y deben confirmarse en la 
 ### 14.4 Despliegue
 
 - Frontend: Cloudflare Pages conectado a GitHub; `main` → producción, ramas → *preview deployments*. Variables `VITE_*` configuradas en el panel del hosting.
-- Base de datos: migraciones con Supabase CLI (`supabase db push`) desde una máquina de confianza; nunca cambios manuales en el dashboard sin migración equivalente.
-- Edge Functions: `supabase functions deploy`; secretos con `supabase secrets set` (pepper, etc.).
+- Base de datos: migraciones con Supabase CLI (`npx supabase db push --remote`; en el CLI v3 sin `--remote` apunta a la BD local) desde una máquina de confianza; nunca cambios manuales en el dashboard sin migración equivalente. Revisar antes con `npx supabase db push --remote --dry-run`.
+- Edge Functions (la configuración de `supabase/config.jsonc` se aplica al desplegar):
+  ```bash
+  npx supabase functions deploy validate-voter-code --no-verify-jwt   # votantes sin cuenta
+  npx supabase functions deploy admin-manage-group-code               # verify_jwt = true
+  ```
+  `--no-verify-jwt` es redundante con `"verify_jwt": false` del config, pero explícito. Si tras desplegar el gateway rechazara tokens válidos de admin (401 "Invalid JWT", posible con claves de firma asimétricas), redesplegar `admin-manage-group-code` con `--no-verify-jwt`: la función ya valida el token y `admin_users` por sí misma.
+- Secretos: `npx supabase secrets set NOMBRE=valor` (no se suben al repo). `CODE_HMAC_SECRET` ya está configurado en la nube.
 - **Congelamiento de cambios** (*freeze*) al menos 48 h antes del evento; solo correcciones críticas.
+
+### 14.5 Variables de entorno de las Edge Functions
+
+Supabase inyecta automáticamente `SUPABASE_URL` y las claves del proyecto en cada función desplegada. La clave **privilegiada** (rol `service_role`) se resuelve en `supabase/functions/_shared/env.ts` en este orden, usando la primera que exista:
+
+| Orden | Variable | Formato | Cuándo existe |
+|---|---|---|---|
+| 1 | `SUPABASE_SECRET_KEYS` | JSON `{"default": "sb_secret_…"}` (se usa `default` o la primera) | Proyectos con el sistema nuevo de claves (Publishable/Secret) |
+| 2 | `SUPABASE_SECRET_KEY` | `sb_secret_…` | Variante de una sola clave |
+| 3 | `SUPABASE_SERVICE_ROLE_KEY` | JWT legacy `service_role` | Proyectos con claves legacy |
+
+| Función | `SUPABASE_URL` | Clave privilegiada (tabla anterior) | `CODE_HMAC_SECRET` | `ALLOWED_ORIGINS` | `REQUIRE_ADMIN_MFA` |
+|---|---|---|---|---|---|
+| `validate-voter-code` | ✅ automática | ✅ para `validate_voter_code` | ✅ obligatoria (≥ 32 caracteres) | opcional | — |
+| `admin-manage-group-code` | ✅ automática | ✅ para `auth.getUser`, `svc_get_active_admin`, `svc_*` | ✅ obligatoria | opcional | opcional (`true` exige `aal2`) |
+
+**Antes de desplegar, confirmar en el panel:** *Project Settings → API Keys* (que exista una Secret key `default`, o la `service_role` legacy) y *Edge Functions → Secrets* (que `CODE_HMAC_SECRET` figure en la lista y que `SUPABASE_URL` y la clave privilegiada aparezcan como variables por defecto). Sin la clave privilegiada o sin `CODE_HMAC_SECRET`, las funciones responden `500 SERVER_MISCONFIGURED` (sin exponer detalles) y lo registran en sus logs.
+
+Para desarrollo local: `supabase/functions/.env` (copiado de `.env.example`, ignorado por Git) con un `CODE_HMAC_SECRET` **distinto** del de producción, igual al usado en `supabase/seed.sql`.
 
 ---
 
@@ -756,8 +852,8 @@ Referencias aproximadas que **cambian con el tiempo** y deben confirmarse en la 
 
 | Fase | Entregables | Criterio de salida |
 |---|---|---|
-| **Fase 0 — Contrato técnico** *(actual)* | `ARCHITECTURE.md` + `README.md` | Documento revisado por la comisión; decisiones abiertas críticas resueltas o asumidas explícitamente. |
-| **Fase 1 — Base de datos Supabase** | Migraciones SQL (tablas, constraints, índices, triggers), RLS, buckets y políticas de Storage, RPCs `validate_voter_code`, `cast_vote`, `get_results_summary`, `get_voter_context`, `logout_voter` y RPCs de admin del ciclo de vida, Edge Function `voter-login`, `seed.sql`, tipos generados. **Pruebas pgTAP:** doble voto, exceso de cupo, idempotencia por `client_request_id`, opción de otra pregunta, pregunta no abierta, ocultamiento de conteos mientras está abierta, RLS de `anon` sobre cada tabla sensible, bloqueo de edición con votos. | `supabase test db` en verde. Prueba de concurrencia básica (N transacciones paralelas del mismo grupo) sin votos por encima del cupo. |
+| **Fase 0 — Contrato técnico** ✅ | `ARCHITECTURE.md` + `README.md` | Documento revisado por la comisión; decisiones abiertas críticas resueltas o asumidas explícitamente. |
+| **Fase 1 — Base de datos Supabase** ✅ *(desplegada 2026-12-18; prueba E2E en la nube 38/39, el fallo restante es el arranque en frío de Realtime, ver §11)* | Migraciones SQL (tablas, constraints, índices, triggers), RLS, buckets y políticas de Storage, RPCs `validate_voter_code`, `cast_vote`, `get_results_summary`, `get_voter_context`, `logout_voter` y RPCs de admin del ciclo de vida, Edge Functions `validate-voter-code` y `admin-manage-group-code`, `seed.sql`, tipos generados. **Pruebas pgTAP:** doble voto, exceso de cupo, idempotencia por `client_request_id`, opción de otra pregunta, pregunta no abierta, ocultamiento de conteos mientras está abierta, RLS de `anon` sobre cada tabla sensible, bloqueo de edición con votos. | `supabase test db` en verde. Prueba de concurrencia básica (N transacciones paralelas del mismo grupo) sin votos por encima del cupo. |
 | **Fase 2 — MVP votantes** | Pantallas 1 a 4 fieles al diseño, Orden del día de solo lectura, sesión temporal en `sessionStorage`, polling con pausa en segundo plano, mapeo de errores. | Flujo completo probado en celulares Android/iOS de gama baja y en red 3G/4G simulada; bundle inicial objetivo < 200 KB gzip. |
 | **Fase 3 — Admin + Proyección** | `/admin` desktop-first (agenda, grupos y códigos, preguntas/opciones con WebP, ciclo de vida, revelar resultados, monitoreo en vivo) y `/proyeccion` 16:9 con contador y revelación animada. | Ensayo completo de una sesión de votación de punta a punta con proyector real. |
 | **Fase 4 — Prueba de estrés (obligatoria)** | Script en `scripts/stress/` (k6, Artillery o Node con concurrencia controlada) contra **staging**. | Ver criterios abajo. **Sin Fase 4 aprobada no se usa el sistema en la asamblea.** |
@@ -768,7 +864,7 @@ Referencias aproximadas que **cambian con el tiempo** y deben confirmarse en la 
 1. 200–500 peticiones simultáneas a `cast_vote` desde grupos distintos.
 2. Múltiples peticiones **en paralelo con el mismo código/sesión** (simula varios celulares de una delegación).
 3. Reintentos con el **mismo `client_request_id`** (simula mala señal).
-4. Códigos inválidos en ráfaga contra `voter-login` (verifica rate limiting sin bloquear tráfico legítimo de la misma IP).
+4. Códigos inválidos en ráfaga contra `validate-voter-code` (verifica rate limiting sin bloquear tráfico legítimo de la misma IP).
 5. Polling simultáneo de `get_results_summary` desde todos los clientes simulados durante la votación.
 
 **Criterios de aceptación:**
@@ -789,11 +885,11 @@ Referencias aproximadas que **cambian con el tiempo** y deben confirmarse en la 
 | D1 | **Voto secreto vs. voto nominal** | Secreto por defecto (`votes` sin grupo). | Voto nominal requiere `option_id` en `ballot_receipts` (o FK de `votes` al grupo) y otra política de visibilidad. | **Fase 1** |
 | D2 | **Número de asistentes/grupos simultáneos** y si un código puede usarse desde **varios celulares a la vez** | Sí se permite; `FOR UPDATE` serializa con seguridad. | Si se exige un solo dispositivo: invalidar sesiones previas al crear una nueva. Afecta umbrales de rate limit y dimensionamiento Realtime. | Fase 1 |
 | D3 | **Formato de códigos** (longitud, alfabeto, política de regeneración) | 8 caracteres, alfabeto sin ambigüedad, presentados como `XXXX-XXXX`; regeneración solo por admin con invalidación de sesiones. | Afecta entropía, umbrales de rate limit y diseño de impresión. | Fase 1 |
-| D4 | **Regla de `votes_allowed`**: solo por grupo o con tope por pregunta | Solo por grupo. | Añadir `questions.max_votes_per_group` (nullable) y usar `LEAST(votes_allowed, max_votes_per_group)` en `cast_vote` y en el snapshot. Es barato añadirlo desde la Fase 1. | **Fase 1** |
-| D5 | **¿Una sola pregunta abierta a la vez?** | Recomendado sí (simplifica papeleta y proyección). | Si hay varias simultáneas, la papeleta necesita selector de pregunta y la proyección un modo multi-pregunta. | Fase 1 |
-| D6 | **Cambios de grupos/cupos con una pregunta abierta** | Bloqueados por trigger. | Si se requiere flexibilidad: tabla `question_group_quotas` congelada por pregunta. | Fase 1 |
+| D4 | **Regla de `votes_allowed`**: solo por grupo o con tope por pregunta | **Implementado de forma opcional:** `questions.max_votes_per_group` (NULL = solo cupo del grupo). | Si nunca se usa, basta dejarlo en NULL. | Confirmar uso en Fase 3 |
+| D5 | **¿Una sola pregunta abierta a la vez?** | **Implementado: sí** (índice único parcial `questions_single_open_uidx`). | Si hay varias simultáneas, la papeleta necesita selector de pregunta y la proyección un modo multi-pregunta. | Fase 1 |
+| D6 | **Cambios de grupos/cupos con una pregunta abierta** | **Implementado:** bloqueados por trigger (`GROUPS_LOCKED_DURING_VOTING`); regenerar códigos sí está permitido. | Si se requiere flexibilidad: tabla `question_group_quotas` congelada por pregunta. | Fase 1 |
 | D7 | **Unidad del contador de participación**: votos emitidos/habilitados vs. grupos que votaron/total | "X de Y **votos** emitidos" (suma de cupos). | Mostrar "grupos que han votado" requiere una consulta distinta; ambas son baratas. Definir el texto exacto de proyección. | Fase 2 |
-| D8 | **`allow_repeat_option = false`** | No se usa (siempre `true`). | Requiere tabla auxiliar que debilita parcialmente el secreto ([§10.2](#102-flujo-transaccional-de-cast_vote)). | Fase 1 |
+| D8 | **`allow_repeat_option = false`** | **Bloqueado por CHECK** (siempre `true`) hasta implementar `ballot_option_marks`. | Requiere tabla auxiliar que debilita parcialmente el secreto ([§10.2](#102-flujo-transaccional-de-cast_vote)). | Fase 1 |
 | D9 | **Persistencia de sesión**: `sessionStorage` vs. `localStorage` | `sessionStorage` (por pestaña; se pierde al cerrar la pestaña o si el navegador la descarta). | Algunos navegadores móviles descartan pestañas en segundo plano → la persona debe reingresar el código. `localStorage` con TTL corto es más cómodo pero menos seguro en dispositivos compartidos. | Fase 2 |
 | D10 | **Funcionamiento del botón "Evalua el Efecto WOW"** | Visible e inactivo. | Puede ser un enlace externo (formulario) o un módulo interno con tabla propia. | Fase 5 |
 | D11 | **Paleta HEX oficial, tipografías y assets** (SVG/WebP finales) | Tokens aproximados de [§13](#13-guía-visual-tokens-provisionales). | Ajuste de tokens Tailwind; posible cambio de colores de texto por contraste. | Fase 2 |
@@ -809,3 +905,5 @@ Referencias aproximadas que **cambian con el tiempo** y deben confirmarse en la 
 | Fecha | Versión | Cambio | Autor |
 |---|---|---|---|
 | 2026-12-18 | 0.1.0 | Versión inicial del contrato de arquitectura (Fase 0). | Comisión Regional de Proyectos — Región Antioquia Scout 2026 |
+| 2026-12-18 | 0.2.0 | Fase 1 local: 6 migraciones, pgTAP, Edge Functions `validate-voter-code` (reemplaza el nombre provisional `voter-login`) y `admin-manage-group-code`, `config.jsonc` (CLI v3), Publishable key, tabla `audit_log`, `image_url` → `image_path`, se elimina `get_public_questions` (cubierta por `get_results_summary`), D4/D5/D6/D8 aplicadas, §14.5 variables de Edge Functions. | Comisión Regional de Proyectos — Región Antioquia Scout 2026 |
+| 2026-12-18 | 0.2.1 | Fase 1 desplegada: `db push` de las 6 migraciones y despliegue de ambas Edge Functions. Prueba E2E en la nube (permisos, códigos, sesión, 6 votos simultáneos → 2 aceptados, idempotencia, visibilidad, Realtime). Nota de arranque en frío de Realtime (§11) y checklist (§14.3). | Comisión Regional de Proyectos — Región Antioquia Scout 2026 |

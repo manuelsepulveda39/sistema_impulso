@@ -13,14 +13,14 @@ Sistema IMPULSO permite que rovers y futuros nómadas voten en tiempo real duran
 
 | Fase | Descripción | Estado |
 |---|---|---|
-| **0** | Contrato técnico (`ARCHITECTURE.md` + `README.md`) | ✅ **En curso / actual** |
-| 1 | Base de datos Supabase: migraciones, RLS, Storage, RPCs, pruebas SQL | ⏳ Pendiente |
-| 2 | MVP votantes: Inicio, código, papeleta multi-voto, resultados, orden del día | ⏳ Pendiente |
+| 0 | Contrato técnico (`ARCHITECTURE.md` + `README.md`) | ✅ Completada |
+| 1 | Base de datos Supabase: migraciones, RLS, Storage, RPCs, Edge Functions, pruebas SQL | ✅ Desplegada y probada en la nube (2026-12-18) |
+| **2** | MVP votantes: Inicio, código, papeleta multi-voto, resultados, orden del día | ⏳ **Siguiente** |
 | 3 | Panel `/admin` (escritorio) + vista `/proyeccion` (16:9) | ⏳ Pendiente |
 | 4 | Prueba de estrés obligatoria antes del evento | ⏳ Pendiente |
 | 5 | Pedir la palabra, Banco de proyectos, "Evalua el Efecto WOW" | ⏳ Pendiente |
 
-**Arquitectura definida; el código está por iniciar.** Todavía no hay `package.json`, configuración de Vite/Tailwind ni migraciones.
+**Backend desplegado, frontend por iniciar.** Las 6 migraciones están aplicadas en el proyecto Supabase y las Edge Functions `validate-voter-code` y `admin-manage-group-code` están desplegadas y probadas de punta a punta en la nube. Aún no hay `package.json` ni configuración de Vite/Tailwind (Fase 2). Todavía no existe ningún administrador real: ver "Crear el primer administrador" más abajo.
 
 ---
 
@@ -60,7 +60,8 @@ Justificación completa de cada elección: [`ARCHITECTURE.md` §3](./ARCHITECTUR
 sistema_impulso/
 ├── ARCHITECTURE.md        # Contrato de arquitectura (fuente de verdad)
 ├── README.md
-├── .env.example           # Plantilla de variables públicas del frontend
+├── .env.example           # Plantilla de variables públicas del frontend (Publishable key)
+├── .gitignore / .gitattributes
 ├── public/
 ├── src/
 │   ├── app/               # Router y layouts (MobileVoterLayout, AdminDesktopLayout, ProjectionLayout)
@@ -77,12 +78,17 @@ sistema_impulso/
 │   │   ├── projection/    # Vista 16:9 para video beam
 │   │   └── admin/         # Panel administrador (desktop-first)
 │   └── types/             # Tipos generados desde el esquema de Supabase
-├── supabase/
-│   ├── migrations/        # SQL versionado
-│   ├── tests/             # Pruebas pgTAP
-│   ├── functions/         # Edge Functions (voter-login)
-│   └── seed.sql
-└── scripts/stress/        # Prueba de estrés de votaciones
+├── supabase/              # ✅ Fase 1 (existe)
+│   ├── config.jsonc       # Configuración del CLI (formato JSONC del CLI v3)
+│   ├── migrations/        # 6 migraciones SQL versionadas
+│   ├── tests/database/    # Pruebas pgTAP de reglas críticas
+│   ├── functions/
+│   │   ├── _shared/                  # Código común (env, CORS, códigos + HMAC)
+│   │   ├── validate-voter-code/      # Ingreso de votantes (sin JWT)
+│   │   ├── admin-manage-group-code/  # Crear grupos / regenerar códigos (solo admin)
+│   │   └── .env.example              # Secretos locales de funciones
+│   └── seed.sql           # Datos de prueba solo locales
+└── scripts/stress/        # Prueba de estrés de votaciones (Fase 4)
 ```
 
 ### Rutas
@@ -100,68 +106,105 @@ sistema_impulso/
 - **Node.js LTS** (versión LTS vigente) y **npm** o **pnpm** (el gestor definitivo se fija al iniciar la Fase 1/2; no mezclar lockfiles).
 - **Git** y acceso al repositorio en GitHub.
 - **Cuenta de Supabase** (plan gratuito) con acceso al proyecto de la comisión.
-- **Supabase CLI** — necesaria desde la Fase 1 para migraciones, pruebas SQL, Edge Functions y generación de tipos.
-- **Docker Desktop** — para correr Supabase en local con `supabase start`.
+- **Supabase CLI** — se usa con `npx supabase …` (no requiere instalación global). Necesaria para migraciones, pruebas SQL, Edge Functions y generación de tipos.
+- **Docker Desktop** — solo para correr Supabase en local (`npx supabase start`, `db reset`, `test db`). Sin Docker se puede trabajar directamente contra el proyecto en la nube, con más cuidado.
 - Recomendado: VS Code con extensiones de ESLint, Tailwind CSS IntelliSense y Prettier.
 
 ---
 
-## Setup local (previsto a partir de la Fase 1–2)
+## Setup local
 
-> Estos comandos aún no funcionan: el proyecto no tiene código todavía. Se documentan como guía del flujo esperado.
+### Backend (Fase 1 — disponible)
 
 ```bash
 # 1. Clonar
 git clone <url-del-repositorio> sistema_impulso
 cd sistema_impulso
 
-# 2. Instalar dependencias
-npm install
+# 2. Secretos locales de Edge Functions (valor de prueba, coincide con seed.sql)
+cp supabase/functions/.env.example supabase/functions/.env
 
 # 3. Levantar Supabase local (Docker) y aplicar migraciones + seed
-supabase start
-supabase db reset
+npx supabase start
+npx supabase db reset
 
-# 4. Configurar variables de entorno
-cp .env.example .env.local
-#   → pegar la URL y la clave anon/publishable que muestra `supabase start`
+# 4. Pruebas de base de datos (pgTAP)
+npx supabase test db
 
-# 5. Generar tipos de TypeScript desde el esquema
-supabase gen types typescript --local > src/types/database.types.ts
-
-# 6. Ejecutar el frontend
-npm run dev
-
-# 7. Ejecutar pruebas de base de datos
-supabase test db
+# 5. Servir las Edge Functions localmente
+npx supabase functions serve
+#   Código de prueba del seed: PRUE-BA22 (2 votos) · PRUE-BA33 (1 voto)
 ```
+
+Para crear un administrador local: crear el usuario en Studio (`http://127.0.0.1:54323` → *Authentication*) e insertar su UUID en `public.admin_users` (ver el final de `supabase/seed.sql`).
+
+### Frontend (previsto para la Fase 2)
+
+> Todavía no hay `package.json`; estos pasos se activarán en la Fase 2.
+
+```bash
+npm install
+cp .env.example .env.local     # pegar URL y Publishable key (las muestra `npx supabase status`)
+npx supabase gen types typescript --local > src/types/database.types.ts
+npm run dev
+```
+
+### Aplicar cambios a la nube (ya aplicado el 2026-12-18; repetir solo con migraciones nuevas)
+
+```bash
+npx supabase db push --remote --dry-run   # ver qué migraciones se aplicarían (CLI v3: sin --remote apunta a local)
+npx supabase db push --remote            # aplica las migraciones (NO aplica seed.sql)
+npx supabase functions deploy validate-voter-code --no-verify-jwt
+npx supabase functions deploy admin-manage-group-code
+```
+
+Antes de desplegar, confirmar en el panel las variables que espera cada función: [`ARCHITECTURE.md` §14.5](./ARCHITECTURE.md#145-variables-de-entorno-de-las-edge-functions).
+
+### Crear el primer administrador (nube)
+
+1. Panel de Supabase → *Authentication → Users → Add user* (correo + contraseña segura, marcar "Auto Confirm User").
+2. Copiar el UUID del usuario y ejecutar en *SQL Editor*:
+   ```sql
+   insert into public.admin_users (user_id, full_name, role)
+   values ('<uuid-del-usuario>', 'Nombre Apellido', 'owner');
+   ```
+3. Repetir para cada admin (`role` = `admin`; `moderator` queda para Pedir la palabra). Para retirar a alguien: `update public.admin_users set is_active = false where user_id = '…';`
 
 ---
 
 ## Variables de entorno
 
-Plantilla prevista para `.env.example`:
+### Frontend (`.env.example` en la raíz → copiar a `.env.local`)
 
 ```dotenv
-# ───────────────────────────────────────────────────────────────
-# Sistema IMPULSO — variables PÚBLICAS del frontend (Vite)
-# Copiar a .env.local y completar. NUNCA subir .env* reales a Git.
-# ───────────────────────────────────────────────────────────────
-
-# URL del proyecto Supabase (Dashboard → Project Settings → API)
+# URL del proyecto (Dashboard → Project Settings → API / Data API)
 VITE_SUPABASE_URL=https://<project-ref>.supabase.co
 
-# Clave pública "anon" (o "publishable key" en el nuevo esquema de claves de Supabase).
-# Es pública por diseño: la seguridad la garantizan RLS y las RPCs, no esta clave.
-VITE_SUPABASE_ANON_KEY=<anon-o-publishable-key>
+# Publishable key (sb_publishable_...). Es pública por diseño:
+# la seguridad la garantizan RLS y las RPCs, no esta clave.
+VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_xxxxxxxxxxxxxxxxxxxxxxxx
 ```
+
+> **Equivalencia con proyectos antiguos:** la *Publishable key* reemplaza a la antigua **anon key** (JWT legacy). Si un proyecto solo tiene `anon key`, se pega ese valor en `VITE_SUPABASE_PUBLISHABLE_KEY`; el cliente `supabase-js` acepta ambas.
+
+### Edge Functions (servidor)
+
+| Variable | Origen | Usada por |
+|---|---|---|
+| `SUPABASE_URL` | Inyectada por Supabase | ambas funciones |
+| Clave privilegiada: `SUPABASE_SECRET_KEYS` → `SUPABASE_SECRET_KEY` → `SUPABASE_SERVICE_ROLE_KEY` (la primera que exista) | Inyectada por Supabase | ambas funciones |
+| `CODE_HMAC_SECRET` | `npx supabase secrets set` (✅ ya configurado en la nube) | ambas funciones |
+| `ALLOWED_ORIGINS` (opcional) | `secrets set` | ambas (CORS) |
+| `REQUIRE_ADMIN_MFA` (opcional) | `secrets set` | `admin-manage-group-code` |
+
+Detalle y checklist de verificación en el panel: [`ARCHITECTURE.md` §14.5](./ARCHITECTURE.md#145-variables-de-entorno-de-las-edge-functions). En local se usa `supabase/functions/.env` (copiado de `supabase/functions/.env.example`).
 
 ⚠️ **Reglas obligatorias:**
 
-- **Nunca** pongas la clave `service_role` (o *secret key*) en el frontend ni en ninguna variable `VITE_*`: todo lo que empiece por `VITE_` termina incrustado en el JavaScript público.
-- Los secretos del servidor (clave `service_role`, *pepper* para el hash de los códigos) se configuran **solo** como secretos de Supabase Edge Functions (`supabase secrets set ...`).
-- **Nunca** subas `.env`, `.env.local` ni archivos con códigos de votación a Git. El `.gitignore` debe excluirlos desde el primer commit de código.
-- Los códigos de votación generados se exportan para impresión y se guardan **fuera del repositorio**.
+- **Nunca** pongas la *Secret key* (`sb_secret_…`) ni la `service_role` en el frontend ni en ninguna variable `VITE_*`: todo lo que empiece por `VITE_` termina incrustado en el JavaScript público.
+- `CODE_HMAC_SECRET` de producción **no se cambia** una vez impresos los códigos (invalidaría todos) y **nunca** se reutiliza el valor local de prueba.
+- `.gitignore` ya excluye `.env`, `.env.local`, `supabase/.temp/` y `supabase/functions/.env`. **Nunca** subas archivos con códigos de votación.
+- Los códigos de votación se muestran **una sola vez** al crearlos o regenerarlos: se exportan para impresión y se guardan **fuera del repositorio**.
 
 ---
 
