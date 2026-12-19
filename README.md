@@ -17,7 +17,7 @@ Sistema IMPULSO permite que rovers y futuros nómadas voten en tiempo real duran
 | 1 | Base de datos Supabase: migraciones, RLS, Storage, RPCs, Edge Functions, pruebas SQL | ✅ Desplegada y probada en la nube (2026-12-18) |
 | 2 | MVP votantes: Inicio, código, papeleta multi-voto, resultados, orden del día | ✅ Implementado (pendiente prueba en celulares reales) |
 | **3** | Panel `/admin` (escritorio) + vista `/proyeccion` (16:9) | 🔧 **Actual:** implementado y probado contra la nube; pendiente prueba manual en navegador/proyector |
-| 4 | Despliegue (Cloudflare Pages) + prueba de estrés obligatoria | 🔧 Estrés aprobado 2026-12-18 en proyecto temporal (135 y 315 votos, 25/25 c/u); falta desplegar en Cloudflare Pages |
+| 4 | Despliegue (Cloudflare Pages) + prueba de estrés obligatoria | 🔧 Estrés aprobado 2026-12-18 en **staging** (135 y 315 votos, 25/25 c/u); falta desplegar en Cloudflare Pages |
 | 5 | Pedir la palabra, Banco de proyectos, "Evalua el Efecto WOW" | ⏳ Pendiente |
 
 **Backend desplegado, app de votantes, panel de administración y proyección implementados.** La Fase 3 añade `/admin` (Supabase Auth + `admin_users`: control en vivo, preguntas/opciones con foto, grupos y códigos, orden del día) y `/proyeccion` (16:9, solo lectura). Siguiente: Fase 4 (prueba de estrés + despliegue en hosting gratuito).
@@ -220,9 +220,17 @@ Operación el día del evento: **[`docs/RUNBOOK_ASAMBLEA.md`](./docs/RUNBOOK_ASA
 
 ## Prueba de estrés (Fase 4)
 
-Se ejecuta **solo contra un proyecto Supabase temporal y desechable** con el mismo esquema (migraciones + Edge Functions), nunca contra producción.
+Se ejecuta **solo contra el proyecto de staging** (mismo esquema: migraciones + Edge Functions), nunca contra producción.
 
-1. Copia `.env.stress.example` → `.env.stress` (ignorado por Git) y complétalo con la URL, ref y publishable key del proyecto temporal, el admin temporal y `PROD_PROJECT_REF_BLOCKLIST` con el ref de producción.
+### Entorno permanente de staging
+
+El proyecto Supabase de pruebas (`sistema-impulso-stress`, ref en `.env.stress`) **se conserva como staging permanente**:
+
+- Toda migración o Edge Function nueva se despliega **primero en staging** (`--remote=<ref-staging>`), se prueba ahí (incluida la prueba de estrés si toca votaciones) y **después** en producción (`sistema_impulso`, proyecto vinculado).
+- Las credenciales siguen separadas: `.env`/`.env.local` → producción (app); `.env.stress` → staging (scripts). Nunca mezclarlas.
+- Staging también es plan gratuito: si queda ~7 días sin uso se pausa; reactivarlo desde el dashboard antes de cada ronda de pruebas.
+
+1. Copia `.env.stress.example` → `.env.stress` (ignorado por Git) y complétalo con la URL, ref y publishable key de staging, su admin de pruebas y `PROD_PROJECT_REF_BLOCKLIST` con el ref de producción.
 2. `node scripts/stress-test.mjs` → **dry-run** (por defecto): valida configuración y candados, no hace peticiones.
 3. `node scripts/stress-test.mjs --mode=run --confirm --groups=60 --votes-per-group=2 --wave-size=40` → corrida real.
 

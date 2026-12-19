@@ -83,6 +83,29 @@ export const CheckCircleIcon = (p: IconProps) => (
   </Base>
 );
 
+/** Check simple (opción seleccionada). */
+export const CheckIcon = (p: IconProps) => (
+  <Base strokeWidth={3} {...p}>
+    <path d="m5 12.5 4.5 4.5L19 7.5" />
+  </Base>
+);
+
+/** Aviso / error. */
+export const AlertIcon = (p: IconProps) => (
+  <Base {...p}>
+    <circle cx="12" cy="12" r="9" />
+    <path d="M12 7.5v5.5M12 16.5h.01" />
+  </Base>
+);
+
+/** Información. */
+export const InfoIcon = (p: IconProps) => (
+  <Base {...p}>
+    <circle cx="12" cy="12" r="9" />
+    <path d="M12 11v5.5M12 7.5h.01" />
+  </Base>
+);
+
 export const LogoutIcon = (p: IconProps) => (
   <Base {...p}>
     <path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4" />

@@ -1,7 +1,7 @@
 import { useEffect, useId, useState, type FormEvent } from 'react';
-import { Button } from '@/components/ui/Button';
-import { Card } from '@/components/ui/Card';
-import { InlineAlert } from '@/components/ui/StateMessage';
+import { Link } from 'react-router';
+import { PillButton } from '@/components/brand/Pill';
+import { BrandAlert as InlineAlert } from '@/components/brand/BrandAlert';
 import { AppError, errorMessage } from '@/lib/errors';
 import { validateVoterCode } from '@/lib/rpc';
 import { formatVoterCodeInput, VoterCodeFormSchema } from '@/lib/validation/schemas';
@@ -11,6 +11,7 @@ import { saveVoterSession } from '@/lib/voterSession';
 export function CodeEntryForm({ notice }: { notice?: string | null }) {
   const inputId = useId();
   const hintId = useId();
+  const titleId = useId();
   const [value, setValue] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -61,16 +62,15 @@ export function CodeEntryForm({ notice }: { notice?: string | null }) {
   }
 
   return (
-    <Card tone="purple" as="section" className="space-y-5">
-      <div className="space-y-1 text-center">
-        <h2 className="font-display text-2xl uppercase">Votaciones</h2>
-        <p className="text-sm text-white/80">Usa el código entregado a tu grupo o delegación.</p>
-      </div>
+    <section aria-labelledby={titleId} className="w-full max-w-sm space-y-6 text-center motion-safe:animate-rise lg:max-w-md">
+      <h1 id={titleId} className="text-[2.6rem] leading-none font-extrabold tracking-wide text-white uppercase lg:text-5xl">
+        Votaciones
+      </h1>
 
       {notice ? <InlineAlert tone="info">{notice}</InlineAlert> : null}
 
       <form onSubmit={onSubmit} noValidate className="space-y-4">
-        <label htmlFor={inputId} className="block text-center text-base font-bold">
+        <label htmlFor={inputId} className="sr-only">
           Ingresa tu código de votación
         </label>
         <input
@@ -81,7 +81,7 @@ export function CodeEntryForm({ notice }: { notice?: string | null }) {
             setValue(formatVoterCodeInput(e.target.value));
             if (error && !cooldownUntil) setError(null);
           }}
-          placeholder="XXXX-XXXX"
+          placeholder="Ingresa tu código de votación"
           inputMode="text"
           autoCapitalize="characters"
           autoComplete="off"
@@ -91,26 +91,30 @@ export function CodeEntryForm({ notice }: { notice?: string | null }) {
           maxLength={12}
           aria-describedby={hintId}
           aria-invalid={error ? true : undefined}
-          className="block w-full rounded-2xl border-2 border-white/40 bg-white px-4 py-4 text-center font-mono text-3xl font-bold tracking-[0.18em] text-impulso-ink uppercase placeholder:text-impulso-ink/30 focus:border-impulso-gold focus:outline-none"
+          className="text-legible block min-h-16 w-full rounded-[22px] border-2 border-transparent bg-impulso-gold px-4 py-4 text-center text-[1.7rem] font-bold tracking-[0.14em] text-white uppercase shadow-card transition-colors placeholder:text-base placeholder:font-medium placeholder:tracking-normal placeholder:text-white/85 placeholder:normal-case placeholder:italic focus:border-white focus:outline-none aria-invalid:border-impulso-orange lg:min-h-[4.5rem]"
         />
-        <p id={hintId} className="text-center text-xs text-white/70">
-          Puedes pegarlo con o sin guion. No distingue mayúsculas.
+        <p id={hintId} className="text-xs text-white/75">
+          Formato XXXX-XXXX · puedes pegarlo con o sin guion, sin importar mayúsculas.
         </p>
 
         {error ? <InlineAlert>{error}</InlineAlert> : null}
 
-        <Button
+        <PillButton
           type="submit"
-          variant="orange"
-          size="xl"
-          className="w-full"
+          tone="gold"
+          size="lg"
+          className="w-full text-xl"
           loading={loading}
           loadingText="Validando…"
           disabled={cooldownLeft > 0}
         >
           {cooldownLeft > 0 ? `Espera ${cooldownLeft} s` : 'Ingresar'}
-        </Button>
+        </PillButton>
       </form>
-    </Card>
+
+      <Link to="/" className="inline-flex min-h-11 items-center px-3 text-sm font-semibold text-white/85 underline-offset-4 hover:text-white hover:underline">
+        ← Volver al inicio
+      </Link>
+    </section>
   );
 }

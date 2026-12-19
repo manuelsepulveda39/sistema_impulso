@@ -783,7 +783,7 @@ Otras pautas: mobile-first, áreas táctiles ≥ 44×44 px, foco visible, `prefe
 | Entorno | Uso |
 |---|---|
 | Local | `supabase start` (Docker) + `npm run dev`. Datos de `seed.sql`. |
-| Staging *(recomendado)* | Proyecto Supabase gratuito separado para la prueba de estrés y ensayos. |
+| Staging *(permanente)* | Proyecto Supabase gratuito separado (`sistema-impulso-stress`): prueba de estrés, ensayos y primer destino de toda migración/función nueva antes de producción. |
 | Producción | Proyecto Supabase del evento + Cloudflare Pages desde la rama `main`. |
 
 > El plan gratuito de Supabase limita el número de proyectos activos por organización; verificar disponibilidad para staging + producción.

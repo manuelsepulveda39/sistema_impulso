@@ -4,6 +4,7 @@ import { RouterProvider } from 'react-router/dom';
 import { ConfigErrorScreen } from '@/app/ConfigErrorScreen';
 import { router } from '@/app/router';
 import { envError } from '@/lib/env';
+import './app/fonts';
 import './index.css';
 
 const root = document.getElementById('root');

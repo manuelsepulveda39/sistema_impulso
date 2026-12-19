@@ -1,20 +1,58 @@
 /**
- * Slots de assets de marca (ver src/assets/README.md).
- * Para reemplazar un asset: sustituir el archivo (mismo nombre) o cambiar el import aquí.
+ * Assets de marca OFICIALES de Sistema IMPULSO (ver src/assets/README.md).
+ *
+ * Se importan SOLO las versiones .webp optimizadas (generadas con
+ * `node scripts/optimize-assets.mjs` a partir de los PNG/SVG maestros de Canva,
+ * que se conservan en las mismas carpetas pero no entran al bundle).
  * Ningún componente importa archivos de esta carpeta directamente.
  */
-import scoutPattern from './pattern/scout-pattern.svg';
-import heroRovers from './illustrations/hero-rovers.svg';
-import logoScoutsColombia from './logos/scouts-colombia.svg';
-import logoRedJovenes from './logos/red-jovenes.svg';
-import logoAntioquiaScout from './logos/antioquia-scout.svg';
+import patternTile from './bg/bg-trama-scout.webp';
+import scoutsMapa from './illustrations/scouts-mapa.webp';
+import scoutsVotando from './illustrations/scouts-votando.webp';
+import scoutsResultados from './illustrations/scouts-resultados.webp';
+import bannerImpulso from './logos/banner-sistema-impulso.webp';
+import logoScoutsColombia from './logos/logo-scouts-colombia.webp';
+import logoRedJovenes from './logos/logo-red-jovenes.webp';
+import logoAntioquiaScout from './logos/logo-antioquia-scout.webp';
+import iconVotar from './icons/icon-votar.webp';
+import iconAgenda from './icons/icon-agenda.webp';
+import iconPalabra from './icons/icon-palabra.webp';
+import iconProyectos from './icons/icon-proyectos.webp';
+
+export interface BrandImage {
+  src: string;
+  alt: string;
+  /** Tamaño intrínseco del archivo (evita saltos de layout). */
+  width: number;
+  height: number;
+}
+
+const img = (src: string, alt: string, width: number, height: number): BrandImage => ({ src, alt, width, height });
+
+export const illustrations = {
+  mapa: img(scoutsMapa, 'Dos rovers revisando un mapa de ruta', 401, 401),
+  votando: img(scoutsVotando, 'Grupo de rovers participando en la votación', 417, 330),
+  resultados: img(scoutsResultados, 'Rovers celebrando los resultados de la asamblea', 447, 306),
+} as const;
+
+export type IllustrationKey = keyof typeof illustrations;
 
 export const brandAssets = {
-  scoutPattern,
-  heroIllustration: { src: heroRovers, alt: 'Rovers de la Asamblea Nacional de Juventudes Scout' },
+  /** Mosaico de la trama Scout (390×342 css px, decorativo). */
+  scoutPattern: patternTile,
+  /** Banner dorado "Sistema IMPULSO": ya viene inclinado y con la mano (no rotar). */
+  banner: img(bannerImpulso, 'Sistema IMPULSO', 960, 358),
+  /** Compatibilidad con /proyeccion. */
+  heroIllustration: illustrations.mapa,
   logos: {
-    scoutsColombia: { src: logoScoutsColombia, alt: 'Scouts de Colombia' },
-    redJovenes: { src: logoRedJovenes, alt: 'Red de Jóvenes - Scouts de Colombia' },
-    antioquiaScout: { src: logoAntioquiaScout, alt: 'Antioquia Scout' },
+    scoutsColombia: img(logoScoutsColombia, 'Scouts de Colombia', 640, 290),
+    redJovenes: img(logoRedJovenes, 'Red de Jóvenes - Scouts de Colombia', 520, 261),
+    antioquiaScout: img(logoAntioquiaScout, 'Antioquia Scout', 520, 211),
+  },
+  icons: {
+    votar: iconVotar,
+    agenda: iconAgenda,
+    palabra: iconPalabra,
+    proyectos: iconProyectos,
   },
 } as const;

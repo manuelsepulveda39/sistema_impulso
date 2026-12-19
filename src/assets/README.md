@@ -1,22 +1,19 @@
-# `src/assets/` — Slots de marca
+# `src/assets/` — Assets oficiales de marca
 
-Todos los archivos de esta carpeta son **PROVISIONALES** (marcadores SVG simples) hasta recibir los
-assets oficiales del manual de marca (decisión abierta **D11** en `ARCHITECTURE.md` §16).
-
-| Slot | Archivo | Uso | Formato recomendado |
+| Carpeta | Maestro (Canva) | Optimizado (lo que importa el código) | Uso |
 |---|---|---|---|
-| Trama de fondo | `pattern/scout-pattern.svg` | Fondo morado de todas las vistas de votante (`.bg-scout-pattern`) | SVG en mosaico, trazos blancos con opacidad ≤ 10 %, fondo transparente |
-| Ilustración superior | `illustrations/hero-rovers.svg` | Cabecera de Inicio | SVG o WebP ≤ 120 KB, proporción ~ 2:1 |
-| Logo Scouts de Colombia | `logos/scouts-colombia.svg` | Bloque de logos en Inicio | SVG (preferido) o PNG/WebP con transparencia |
-| Logo Red de Jóvenes | `logos/red-jovenes.svg` | Bloque de logos en Inicio | SVG / WebP |
-| Logo Antioquia Scout | `logos/antioquia-scout.svg` | Pie dorado de Inicio | SVG / WebP |
+| `bg/` | `bg-trama-scout.svg` | `bg-trama-scout.webp` (780×684, mosaico 390×342 css px) | Trama de fondo de todas las vistas |
+| `illustrations/` | `scouts-mapa.png`, `scouts-votando.png`, `scouts-resultados.png` | `.webp` (mismo tamaño, alfa) | Cabecera de Inicio, Papeleta y Resultados |
+| `logos/` | `banner-sistema-impulso.svg` | `.webp` 960 px | Banner "Sistema IMPULSO" (ya inclinado, con la mano) |
+| `logos/` | `logo-scouts-colombia.svg`, `logo-red-jovenes.svg`, `logo-antioquia-scout.svg` | `.webp` (blancos, alfa) | Recuadro institucional y pie dorado |
+| `icons/` | `icon-votar.svg`, `icon-agenda.svg`, `icon-palabra.svg`, `icon-proyectos.svg` | `.webp` 224 px | Botones dorados de Inicio |
 
-## Cómo reemplazar
+- Los SVG exportados de Canva traen PNG incrustados en base64 (pesan 60–200 KB cada uno), por eso se rasterizan a WebP.
+- El banner trae un rectángulo blanco de fondo que el script elimina.
+- El único punto de importación es `index.ts`. Los maestros no entran al bundle.
 
-1. Sustituir el archivo **conservando el nombre**: no hay que tocar código.
-2. Si cambia el nombre o la extensión (p. ej. `.webp`), actualizar **solo** `src/assets/index.ts`.
-3. Los componentes reservan el espacio con tamaño fijo (`object-contain`), así que un logo con otra
-   proporción no rompe el layout.
-4. Los colores viven en `src/index.css` (bloque `@theme`), no aquí.
+## Cómo reemplazar un asset
 
-> Respetar el peso: la app se usa con datos móviles en un auditorio. Optimizar SVG (SVGO) y comprimir WebP.
+1. Sustituir el maestro **conservando el nombre**.
+2. `npm install --no-save sharp && node scripts/optimize-assets.mjs` (regenera todos los `.webp`).
+3. Si cambian las proporciones, actualizar `width`/`height` en `index.ts`.

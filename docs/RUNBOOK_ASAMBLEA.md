@@ -10,7 +10,7 @@ Guía operativa para el equipo de la mesa técnica. Complementa [`ARCHITECTURE.m
 
 - [ ] **Supabase activo:** el proyecto de producción figura *ACTIVE_HEALTHY* en el dashboard. Si estuvo inactivo, ábrelo y haz al menos una consulta diaria (el plan gratuito pausa proyectos tras ~7 días sin actividad).
 - [ ] **Límites vigentes revisados** en la página oficial de precios: conexiones Realtime simultáneas, mensajes Realtime, egress, invocaciones de Edge Functions. Comparar con el aforo esperado.
-- [ ] **Prueba de estrés aprobada** (`scripts/stress-test.mjs`) contra un proyecto temporal con el esquema vigente. Sin ella, el sistema no se usa.
+- [ ] **Prueba de estrés aprobada** (`scripts/stress-test.mjs`) contra **staging** con el esquema vigente (toda migración/función nueva va primero a staging y luego a producción). Sin ella, el sistema no se usa.
 - [ ] **Hosting:** Cloudflare Pages desplegado desde `main`; `/`, `/votar`, `/resultados`, `/admin` y `/proyeccion` cargan en el dominio final (también recargando la página: `_redirects`).
 - [ ] **Secrets de producción:** `CODE_HMAC_SECRET` (≥ 32 caracteres) y `ALLOWED_ORIGINS` con el dominio publicado. Sign Up público **desactivado**.
 - [ ] **Administradores:** cuentas creadas por invitación, fila activa en `admin_users`, contraseña fuerte; cada operador probó su login.
@@ -62,4 +62,4 @@ Guía operativa para el equipo de la mesa técnica. Complementa [`ARCHITECTURE.m
 - [ ] Revocar o desactivar en `admin_users` las cuentas de operadores temporales; cambiar contraseñas de las que se conserven.
 - [ ] Destruir sobres y CSV de códigos sobrantes.
 - [ ] Revisar `audit_log` en busca de acciones inesperadas y anotar incidentes y aprendizajes para la próxima asamblea.
-- [ ] Borrar los proyectos temporales de pruebas que sigan existiendo.
+- [ ] **Conservar staging** (entorno permanente de pruebas): desactivar sus grupos de prueba y archivar preguntas abiertas; no borrarlo. Recordar que se pausa tras ~7 días sin uso.

@@ -2,53 +2,56 @@
 
 /*
  * =====================================================================
- * Sistema IMPULSO · Tokens visuales (ÚNICA fuente de verdad)
- * ARCHITECTURE.md §13 — valores APROXIMADOS tomados de los diseños de
- * referencia. Reemplazar por los HEX oficiales del manual de marca (D11)
- * cambiando SOLO este bloque.
+ * Sistema IMPULSO · Tokens visuales OFICIALES (ÚNICA fuente de verdad)
+ * Colores exactos del manual visual (D11 cerrada para color). /admin y
+ * /proyeccion comparten estos tokens.
+ *
+ * DECISIÓN DE LA COMISIÓN — texto blanco sobre dorado/verde/naranja:
+ * se priorizó la fidelidad 1:1 con el manual visual. Blanco sobre #c39551
+ * (≈2.4:1), #a8a418 (≈2.4:1) y #aab91a (≈2.2:1) NO alcanza WCAG AA; para
+ * compensar en pantallas brillantes / auditorios se usan pesos firmes
+ * (semibold → black) y, en letra pequeña, .text-legible (sombra ultra sutil).
+ * Naranja #f0592b ≈ 3.2:1: CTA siempre grandes y en negrita.
  * =====================================================================
  */
 @theme {
-  /* Morado principal de fondo. Blanco sobre morado ≈ 9.6:1 (cumple AA/AAA). */
-  --color-impulso-purple: #612296;
-  --color-impulso-purple-dark: #4a1873;
-  --color-impulso-purple-deep: #2f0f4a;
+  /* Morados */
+  --color-impulso-purple: #622599; /* fondo principal */
+  --color-impulso-purple-dark: #461472; /* tarjetas internas (resultados, agenda) */
+  --color-impulso-purple-deep: #2f0f4a; /* texto oscuro sobre dorado en /proyeccion */
+  --color-impulso-night: #210a38; /* overlay de ingreso de código (al ~84 %) */
+  --color-impulso-track: #7d4ea6; /* pista de barras de progreso */
 
-  /*
-   * Dorado/ocre: botones principales, banner y pie.
-   * ⚠ WCAG: blanco sobre #B8934A ≈ 2.3:1 → NO cumple AA ni en texto grande.
-   * Si los tokens oficiales mantienen este tono, cambiar --color-on-gold a
-   * --color-impulso-ink o usar una variante más oscura para fondos con texto.
-   */
-  --color-impulso-gold: #b8934a;
-  --color-impulso-gold-dark: #8f6f33;
+  /* Dorado: banner, botones principales, íconos y pie inclinado */
+  --color-impulso-gold: #c39551;
+  --color-impulso-gold-dark: #9c743a;
   --color-on-gold: #ffffff;
 
-  /*
-   * Verde oliva: tarjeta de pregunta, opciones y cintillo de resultados.
-   * ⚠ WCAG: blanco sobre #9BA417 ≈ 2.7:1 → NO cumple AA. Mismo ajuste
-   * pendiente que el dorado (--color-on-olive).
-   */
-  --color-impulso-olive: #9ba417;
-  --color-impulso-olive-dark: #6f7610;
+  /* Verde oliva: cintillo de la pregunta en la papeleta */
+  --color-impulso-olive: #a8a418;
+  --color-impulso-olive-dark: #7d7a10;
   --color-on-olive: #ffffff;
 
-  /*
-   * Naranja CTA (VOTAR, "Evalua el Efecto WOW").
-   * ⚠ WCAG: blanco sobre #EC5823 ≈ 3.5:1 → solo cumple AA en texto GRANDE
-   * (≥ 18.66 px negrita). Mantener los CTA en negrita y tamaño grande.
-   */
-  --color-impulso-orange: #ec5823;
-  --color-impulso-orange-dark: #c2441a;
+  /* Verde lima: opciones y botones secundarios (Regresar, Resultados) */
+  --color-impulso-lime: #aab91a;
+  --color-impulso-lime-dark: #869314;
+
+  /* Naranja CTA: VOTAR y "Evalúa el Efecto WOW" */
+  --color-impulso-orange: #f0592b;
+  --color-impulso-orange-dark: #c8441c;
 
   --color-impulso-white: #ffffff;
-  --color-impulso-ink: #1e0b30; /* texto oscuro alternativo de alto contraste */
+  --color-impulso-ink: #1e0b30; /* texto oscuro alternativo (panel /admin) */
 
+  /* /admin conserva la fuente del sistema (tablas densas); votantes usan Poppins. */
   --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-  /* TODO(D11): tipografía oficial (servirla localmente, font-display: swap). */
+  --font-brand: 'Poppins', system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
   --font-display: 'Arial Black', 'Segoe UI Black', system-ui, sans-serif;
 
   --shadow-card: 0 10px 30px -12px rgb(0 0 0 / 0.45);
+  --shadow-float: 0 18px 40px -18px rgb(0 0 0 / 0.55);
+
+  --animate-rise: impulso-rise 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 
 @layer base {
@@ -57,22 +60,43 @@
     text-size-adjust: 100%;
   }
   body {
-    @apply bg-impulso-purple-deep font-sans text-impulso-white antialiased;
+    @apply bg-impulso-purple font-sans text-impulso-white antialiased;
     min-height: 100dvh;
   }
   :focus-visible {
     outline: 3px solid var(--color-impulso-gold);
     outline-offset: 2px;
   }
+  /* Vistas de votante: anillo de foco blanco nítido (sobre morado, dorado y verde). */
+  .voter-ui :focus-visible {
+    outline: 3px solid #ffffff;
+    outline-offset: 3px;
+  }
 }
 
 @layer utilities {
-  /* Trama de símbolos Scout tenue (SVG provisional en src/assets/pattern). */
+  /* Trama oficial de símbolos Scout (mosaico WebP 390×342 css px, ya tenue). */
   .bg-scout-pattern {
     background-color: var(--color-impulso-purple);
     background-image: var(--scout-pattern-url);
-    background-size: 140px 140px;
+    background-size: 390px 342px;
     background-repeat: repeat;
+  }
+  /* Legibilidad de letra pequeña blanca sobre dorado / oliva / lima (ver decisión arriba). */
+  .text-legible {
+    text-shadow: 0 1px 2px rgb(0 0 0 / 0.16);
+  }
+  /* Micro-interacción táctil de botones y opciones de votante. */
+  .press {
+    transition-property: transform, box-shadow, filter, background-color;
+    transition-duration: 150ms;
+    transition-timing-function: ease-out;
+    &:hover:not([aria-disabled='true'], :disabled) {
+      transform: translateY(-2px);
+    }
+    &:active:not([aria-disabled='true'], :disabled) {
+      transform: scale(0.98);
+    }
   }
   .text-shadow-soft {
     text-shadow: 0 1px 2px rgb(0 0 0 / 0.35);
@@ -85,6 +109,22 @@
   *::after {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
+  }
+  .press:hover,
+  .press:active {
+    transform: none !important;
+  }
+}
+
+/* Entrada suave de pantallas y tarjetas de votante */
+@keyframes impulso-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
   }
 }
 

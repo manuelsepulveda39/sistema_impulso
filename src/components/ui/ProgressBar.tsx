@@ -6,7 +6,7 @@ interface ProgressBarProps {
   max: number;
   /** Texto accesible, p. ej. "Opción A: 12 votos". */
   label: string;
-  tone?: 'orange' | 'gold' | 'olive' | 'white';
+  tone?: 'orange' | 'gold' | 'olive' | 'lime' | 'white';
   className?: string;
 }
 
@@ -14,6 +14,7 @@ const FILL = {
   orange: 'bg-impulso-orange',
   gold: 'bg-impulso-gold',
   olive: 'bg-impulso-olive',
+  lime: 'bg-impulso-lime',
   white: 'bg-white',
 } as const;
 
@@ -34,10 +35,10 @@ export function ProgressBar({ value, max, label, tone = 'orange', className }: P
       aria-valuemin={0}
       aria-valuemax={max}
       aria-valuenow={value}
-      className={cn('h-4 w-full overflow-hidden rounded-full bg-black/25', className)}
+      className={cn('w-full overflow-hidden rounded-full', !/\bh-/.test(className ?? '') && 'h-4', !/\bbg-/.test(className ?? '') && 'bg-black/25', className)}
     >
       <div
-        className={cn('h-full rounded-full transition-[width] duration-1000 ease-out', FILL[tone])}
+        className={cn('h-full rounded-full transition-[width] duration-700 ease-out', FILL[tone])}
         style={{ width: `${width}%` }}
       />
     </div>

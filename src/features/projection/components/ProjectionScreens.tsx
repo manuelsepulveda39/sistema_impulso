@@ -45,7 +45,7 @@ export function WaitingScreen({ voteUrl, agendaItem }: { voteUrl: string; agenda
       <p className="text-[1.9cqw] font-semibold text-white/85">
         Esperando la próxima votación · ingresa en <span className="font-extrabold text-impulso-gold">{voteUrl}</span>
       </p>
-      <div className="mt-[1cqh] flex items-center gap-[3cqw] rounded-[1.4cqw] bg-white/95 px-[3cqw] py-[1.6cqh]">
+      <div className="mt-[1cqh] flex items-center gap-[3cqw] rounded-[1.4cqw] border-[0.15cqw] border-white/90 px-[3cqw] py-[1.6cqh]">
         <img src={logos.scoutsColombia.src} alt={logos.scoutsColombia.alt} className="h-[9cqh] w-auto" />
         <img src={logos.redJovenes.src} alt={logos.redJovenes.alt} className="h-[9cqh] w-auto" />
         <img src={logos.antioquiaScout.src} alt={logos.antioquiaScout.alt} className="h-[9cqh] w-auto" />

@@ -1,8 +1,0 @@
-<!-- PROVISIONAL: trama decorativa Scout. Reemplazar por la trama oficial (SVG con trazos en blanco, fondo transparente). -->
-<svg xmlns="http://www.w3.org/2000/svg" width="140" height="140" viewBox="0 0 140 140" fill="none" stroke="#ffffff" stroke-opacity="0.09" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-  <path d="M30 14c-6 8-6 16 0 22 6-6 6-14 0-22zM30 36v10M22 40h16"/>
-  <path d="M96 20l14 26H82z"/><path d="M96 20v26"/>
-  <circle cx="108" cy="104" r="14"/><path d="M108 92l4 12-4 12-4-12z"/>
-  <path d="M18 96c8-8 16 8 24 0s16 8 24 0"/>
-  <path d="M60 64l3 7 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z"/>
-</svg>

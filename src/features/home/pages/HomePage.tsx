@@ -1,87 +1,97 @@
-import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { brandAssets } from '@/assets';
-import { ButtonLink } from '@/components/ui/Button';
-import { AgendaIcon, BallotBoxIcon, ChartIcon, HandIcon, ProjectsIcon } from '@/components/ui/Icons';
-import { WowButton } from '../components/WowButton';
+import { BrandHeader } from '@/components/brand/BrandHeader';
+import { PillLink } from '@/components/brand/Pill';
+import { VoterScreen } from '@/components/brand/VoterScreen';
 
-const SECTIONS: Array<{ to: string; label: string; icon: ReactNode }> = [
-  { to: '/votar', label: 'Votaciones', icon: <BallotBoxIcon /> },
-  { to: '/orden-del-dia', label: 'Orden del día', icon: <AgendaIcon /> },
-  { to: '/pedir-la-palabra', label: 'Pedir la palabra', icon: <HandIcon /> },
-  { to: '/banco-proyectos', label: 'Banco de proyectos', icon: <ProjectsIcon /> },
-];
+const { icons, logos } = brandAssets;
+
+const SECTIONS = [
+  { to: '/votar', label: 'Votaciones', icon: icons.votar },
+  { to: '/orden-del-dia', label: 'Orden del día', icon: icons.agenda },
+  { to: '/pedir-la-palabra', label: 'Pedir la palabra', icon: icons.palabra },
+  { to: '/banco-proyectos', label: 'Banco de proyectos', icon: icons.proyectos },
+] as const;
 
 /** Pantalla 1 — Inicio (ARCHITECTURE.md §7.1). */
 export function HomePage() {
-  const { heroIllustration, logos } = brandAssets;
+  return <HomeScreen />;
+}
 
+/** Escenario de Inicio; también se pinta (inerte) detrás del ingreso de código (Pantalla 2). */
+export function HomeScreen() {
   return (
-    <div className="flex min-h-dvh flex-1 flex-col md:min-h-0">
-      <main className="flex flex-1 flex-col items-center gap-6 px-5 pt-[max(env(safe-area-inset-top),1.25rem)] pb-6">
-        {/* Ilustración superior (slot reemplazable en src/assets) */}
-        <img
-          src={heroIllustration.src}
-          alt={heroIllustration.alt}
-          width={400}
-          height={200}
-          className="aspect-[2/1] w-full object-contain"
-          fetchPriority="high"
-        />
-
-        {/* Banner */}
-        <h1 className="-mt-10 w-[92%] -rotate-1 rounded-2xl border-b-[6px] border-impulso-gold-dark bg-impulso-gold px-4 py-3 text-center font-display text-3xl uppercase leading-none tracking-wide text-on-gold text-shadow-soft shadow-card">
-          Sistema IMPULSO
-        </h1>
-
-        {/* Fila de 4 accesos */}
-        <nav aria-label="Secciones" className="grid w-full grid-cols-4 gap-2">
-          {SECTIONS.map((s) => (
-            <Link
-              key={s.to}
-              to={s.to}
-              className="group flex flex-col items-center gap-2 rounded-2xl p-1 text-center text-white"
-            >
-              <span className="grid aspect-square w-full max-w-[76px] place-items-center rounded-2xl border-b-4 border-impulso-gold-dark bg-impulso-gold text-on-gold shadow-card transition-transform group-active:translate-y-0.5 [&_svg]:size-9">
-                {s.icon}
-              </span>
-              <span className="text-[0.72rem] font-bold leading-tight text-shadow-soft">{s.label}</span>
-            </Link>
-          ))}
-        </nav>
-
-        <p className="text-center font-display text-lg uppercase leading-snug text-white text-shadow-soft">
-          Asamblea Nacional de Juventudes Scout
-        </p>
-
-        {/* Botón principal (nombre estandarizado: RESULTADOS, nunca "INFORMES") */}
-        <ButtonLink to="/resultados" variant="gold" size="xl" className="w-full" icon={<ChartIcon className="size-7" />}>
-          Resultados
-        </ButtonLink>
-
-        {/* Logos institucionales */}
-        <div className="mt-auto flex w-full items-center justify-center gap-8 rounded-3xl bg-white/95 px-6 py-4 shadow-card">
-          <img src={logos.scoutsColombia.src} alt={logos.scoutsColombia.alt} className="h-16 w-auto object-contain" loading="lazy" />
-          <img src={logos.redJovenes.src} alt={logos.redJovenes.alt} className="h-16 w-auto object-contain" loading="lazy" />
+    <VoterScreen wow className="lg:justify-center">
+      <div className="flex flex-col gap-6 lg:grid lg:grid-cols-[1.05fr_1fr] lg:items-center lg:gap-16">
+        {/* Columna izquierda en escritorio */}
+        <div className="flex flex-col items-center gap-6">
+          <BrandHeader illustration="mapa" size="lg" />
+          <Subtitle className="hidden lg:block" />
+          <InstitutionalLogos className="hidden lg:flex" />
         </div>
-      </main>
 
-      {/* Pie dorado */}
-      <footer className="relative bg-impulso-gold px-5 pt-8 pb-[max(env(safe-area-inset-bottom),1rem)] text-on-gold">
-        <WowButton className="absolute -top-5 right-5" />
-        <div className="flex items-center gap-4">
-          <img
-            src={logos.antioquiaScout.src}
-            alt={logos.antioquiaScout.alt}
-            className="size-14 shrink-0 object-contain"
-            loading="lazy"
-          />
-          {/* ⚠ Contraste: texto pequeño blanco sobre dorado (ver --color-on-gold en index.css). */}
-          <p className="text-xs font-bold leading-snug text-shadow-soft">
-            Desarrollado por la Comisión Regional de Proyectos de la Región Antioquia Scout 2026
-          </p>
+        {/* Columna derecha en escritorio: panel con accesos y RESULTADOS */}
+        <div className="flex flex-col gap-6 lg:rounded-[32px] lg:border lg:border-white/30 lg:bg-impulso-purple-dark/35 lg:p-8 lg:shadow-float lg:backdrop-blur-sm">
+          <nav aria-label="Secciones">
+            <ul className="grid grid-cols-4 gap-3 lg:grid-cols-2 lg:gap-5">
+              {SECTIONS.map((s) => (
+                <li key={s.to}>
+                  <Link to={s.to} className="group flex flex-col items-center gap-1.5 rounded-[20px] text-center lg:gap-3">
+                    <span className="press grid aspect-square w-full place-items-center rounded-[20px] bg-impulso-gold shadow-card group-hover:-translate-y-0.5 group-hover:shadow-[0_14px_28px_-10px_rgb(195_149_81/0.8)] group-active:scale-[0.97] lg:rounded-[26px]">
+                      <img src={s.icon} alt="" width={224} height={224} decoding="async" className="size-[68%] object-contain drop-shadow-[0_3px_4px_rgb(0_0_0/0.18)] lg:size-[58%]" />
+                    </span>
+                    <span className="text-[11px] leading-tight font-semibold text-white lg:text-base lg:font-bold">{s.label}</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </nav>
+
+          <Subtitle className="lg:hidden" />
+
+          {/* Nombre estandarizado: RESULTADOS (nunca "INFORMES"). */}
+          <PillLink to="/resultados" tone="gold" size="xl" className="w-full">
+            Resultados
+          </PillLink>
         </div>
-      </footer>
+
+        <InstitutionalLogos className="lg:hidden" />
+      </div>
+    </VoterScreen>
+  );
+}
+
+function Subtitle({ className }: { className?: string }) {
+  return (
+    <p className={`text-center text-xl leading-snug font-semibold text-balance text-white lg:text-3xl lg:font-bold ${className ?? ''}`}>
+      Asamblea Nacional de Juventudes Scout
+    </p>
+  );
+}
+
+function InstitutionalLogos({ className }: { className?: string }) {
+  return (
+    <div
+      className={`flex w-full items-center justify-center gap-[8%] rounded-[24px] border-[1.5px] border-white/90 bg-transparent px-6 py-4 lg:max-w-md lg:py-5 ${className ?? ''}`}
+    >
+      <img
+        src={logos.scoutsColombia.src}
+        alt={logos.scoutsColombia.alt}
+        width={logos.scoutsColombia.width}
+        height={logos.scoutsColombia.height}
+        loading="lazy"
+        decoding="async"
+        className="h-auto w-[44%] max-w-48 object-contain"
+      />
+      <img
+        src={logos.redJovenes.src}
+        alt={logos.redJovenes.alt}
+        width={logos.redJovenes.width}
+        height={logos.redJovenes.height}
+        loading="lazy"
+        decoding="async"
+        className="h-auto w-[40%] max-w-44 object-contain"
+      />
     </div>
   );
 }
