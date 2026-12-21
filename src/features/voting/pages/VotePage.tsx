@@ -8,9 +8,8 @@ import { AppError, errorMessage } from '@/lib/errors';
 import { usePolling } from '@/lib/hooks/usePolling';
 import { getVoterContext } from '@/lib/rpc';
 import { clearVoterSession, useVoterSession, type VoterSession } from '@/lib/voterSession';
-import { HomeScreen } from '@/features/home/pages/HomePage';
 import { BallotQuestion } from '../components/BallotQuestion';
-import { CodeEntryForm } from '../components/CodeEntryForm';
+import { CodeEntryOverlay } from '../components/CodeEntryOverlay';
 import { LeaveSessionButton } from '../components/VoterSessionBar';
 import { clearPendingVote } from '../pendingVote';
 
@@ -34,32 +33,6 @@ export function VotePage() {
       <BrandHeader illustration="votando" />
       <Ballot key={session.token} session={session} onSessionEnded={endSession} />
     </VoterScreen>
-  );
-}
-
-/** Pantalla 2: el escenario de Inicio queda detrás (inerte) bajo un velo #210A38 al 84 %. */
-function CodeEntryOverlay({ notice }: { notice: string | null }) {
-  // Bloquea el scroll del escenario de fondo mientras el velo está abierto.
-  useEffect(() => {
-    const root = document.documentElement;
-    const previous = root.style.overflow;
-    root.style.overflow = 'hidden';
-    return () => {
-      root.style.overflow = previous;
-    };
-  }, []);
-
-  return (
-    <>
-      <div inert aria-hidden="true">
-        <HomeScreen />
-      </div>
-      <div className="fixed inset-0 z-40 overflow-y-auto overscroll-contain bg-impulso-night/84 backdrop-blur-[2px]">
-        <div className="flex min-h-full items-center justify-center px-6 py-12">
-          <CodeEntryForm notice={notice} />
-        </div>
-      </div>
-    </>
   );
 }
 

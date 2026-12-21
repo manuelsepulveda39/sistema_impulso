@@ -6,7 +6,18 @@ import { clearVoterSession, type VoterSession } from '@/lib/voterSession';
 import { clearPendingVote } from '../pendingVote';
 
 /** Enlace discreto "Cambiar código / Salir" (revoca la sesión en el servidor y limpia el dispositivo). */
-export function LeaveSessionButton({ session }: { session: VoterSession }) {
+export function LeaveSessionButton({
+  session,
+  title = '¿Salir de la votación?',
+  message = 'Se cerrará la sesión en este dispositivo. Para volver a votar tendrás que ingresar el código de nuevo. Úsalo si este celular es compartido o vas a cambiar de código.',
+  onLeft,
+}: {
+  session: VoterSession;
+  title?: string;
+  message?: string;
+  /** Limpieza extra del módulo que lo usa (p. ej. la solicitud de palabra en vuelo). */
+  onLeft?: () => void;
+}) {
   const [confirming, setConfirming] = useState(false);
   const [leaving, setLeaving] = useState(false);
 
@@ -18,6 +29,7 @@ export function LeaveSessionButton({ session }: { session: VoterSession }) {
       // Sin red: igual se limpia en este dispositivo (la sesión expira sola en el servidor).
     } finally {
       clearPendingVote();
+      onLeft?.();
       clearVoterSession();
     }
   }
@@ -34,8 +46,8 @@ export function LeaveSessionButton({ session }: { session: VoterSession }) {
       </button>
       <ConfirmDialog
         open={confirming}
-        title="¿Salir de la votación?"
-        message="Se cerrará la sesión en este dispositivo. Para volver a votar tendrás que ingresar el código de nuevo. Úsalo si este celular es compartido o vas a cambiar de código."
+        title={title}
+        message={message}
         confirmLabel="Salir"
         loading={leaving}
         onConfirm={leave}

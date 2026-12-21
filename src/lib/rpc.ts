@@ -10,12 +10,16 @@ import {
   AgendaItemSchema,
   CastVoteResultSchema,
   EdgeErrorSchema,
+  FloorQueueStateSchema,
+  RequestFloorResultSchema,
   ProjectionStateSchema,
   ResultsSummarySchema,
   VoterContextSchema,
   VoterLoginSuccessSchema,
   type AgendaItem,
   type CastVoteResult,
+  type FloorQueueState,
+  type RequestFloorResult,
   type ProjectionState,
   type ResultQuestion,
   type VoterContext,
@@ -129,6 +133,33 @@ export async function getResultsSummary(questionId?: string): Promise<ResultQues
     .abortSignal(AbortSignal.timeout(REQUEST_TIMEOUT_MS));
   if (error) throw fromPostgrestError(error, status);
   return parseOrThrow(ResultsSummarySchema, data);
+}
+
+// ---------------------------------------------------------------------
+// Pedir la palabra (§7.8) — polling de votantes, sin Realtime
+// ---------------------------------------------------------------------
+export async function getFloorQueueState(sessionToken?: string | null): Promise<FloorQueueState> {
+  const { data, error, status } = await supabase
+    .rpc('get_floor_queue_state', sessionToken ? { p_session_token: sessionToken } : {})
+    .abortSignal(AbortSignal.timeout(REQUEST_TIMEOUT_MS));
+  if (error) throw fromPostgrestError(error, status);
+  return parseOrThrow(FloorQueueStateSchema, data);
+}
+
+/** Idempotente: reintentar con el MISMO clientRequestId tras un corte de red no duplica el turno. */
+export async function requestFloor(sessionToken: string, clientRequestId: string): Promise<RequestFloorResult> {
+  const { data, error, status } = await supabase
+    .rpc('request_floor', { p_session_token: sessionToken, p_client_request_id: clientRequestId })
+    .abortSignal(AbortSignal.timeout(REQUEST_TIMEOUT_MS));
+  if (error) throw fromPostgrestError(error, status);
+  return parseOrThrow(RequestFloorResultSchema, data);
+}
+
+export async function cancelMyFloorRequest(sessionToken: string): Promise<void> {
+  const { error, status } = await supabase
+    .rpc('cancel_my_floor_request', { p_session_token: sessionToken })
+    .abortSignal(AbortSignal.timeout(REQUEST_TIMEOUT_MS));
+  if (error) throw fromPostgrestError(error, status);
 }
 
 /** Modo de /proyeccion + punto activo del orden del día (público, sin datos de votos). */

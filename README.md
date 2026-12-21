@@ -18,9 +18,11 @@ Sistema IMPULSO permite que rovers y futuros nómadas voten en tiempo real duran
 | 2 | MVP votantes: Inicio, código, papeleta multi-voto, resultados, orden del día | ✅ Implementado (pendiente prueba en celulares reales) |
 | **3** | Panel `/admin` (escritorio) + vista `/proyeccion` (16:9) | 🔧 **Actual:** implementado y probado contra la nube; pendiente prueba manual en navegador/proyector |
 | 4 | Despliegue (Cloudflare Pages) + prueba de estrés obligatoria | 🔧 Estrés aprobado 2026-12-18 en **staging** (135 y 315 votos, 25/25 c/u); falta desplegar en Cloudflare Pages |
-| 5 | Pedir la palabra, Banco de proyectos, "Evalua el Efecto WOW" | ⏳ Pendiente |
+| **5** | Pedir la palabra + Banco de proyectos (v0.8.0) | 🔧 **Actual:** implementado y probado en **staging** (pgTAP 39/39 + 24/24, en vivo 44/45*); pendiente aplicar en producción. "Evalua el Efecto WOW" sigue pendiente |
 
-**Backend desplegado, app de votantes, panel de administración y proyección implementados.** La Fase 3 añade `/admin` (Supabase Auth + `admin_users`: control en vivo, preguntas/opciones con foto, grupos y códigos, orden del día) y `/proyeccion` (16:9, solo lectura). Siguiente: Fase 4 (prueba de estrés + despliegue en hosting gratuito).
+**Backend desplegado, app de votantes, panel de administración, proyección, Pedir la palabra y Banco de proyectos implementados.** La Fase 5 (v0.8.0) está probada solo en staging y espera aprobación para aplicarse en producción ([migraciones pendientes](#migraciones-pendientes-en-producción-v080)).
+
+\* La única comprobación en vivo que no pasó fue una expectativa de la prueba: el número `waiting_count` que viaja en el aviso Realtime puede llegar desfasado con solicitudes simultáneas. El panel no usa ese número (cada aviso solo dispara una recarga), y la recarga mostró los 20 turnos en orden exacto.
 
 ---
 
@@ -29,6 +31,8 @@ Sistema IMPULSO permite que rovers y futuros nómadas voten en tiempo real duran
 - **Votaciones en vivo con multi-voto:** cada grupo tiene un cupo (`votes_allowed`) y vota **una opción a la vez** hasta agotarlo, con comprobante por cada voto ("Voto 1 de 2 registrado").
 - **Elecciones de múltiples ganadores (v0.6.0):** cada pregunta define `winners_count` (X). Cada voto del cupo es **una papeleta** donde se marcan hasta X candidatos distintos; lo no usado se suma automáticamente a la opción **"Voto en blanco"** (`is_blank`). Se envía con la RPC `cast_ballot`, con confirmación previa en pantalla. Ver [ARCHITECTURE.md §7.3.1](ARCHITECTURE.md#731-elecciones-de-múltiples-ganadores-v060).
 - **Control de la proyección (v0.7.0):** el switch **«Mostrar votaciones»** del admin decide si `/proyeccion` muestra el **Orden del día** (punto «En curso» en grande) o las **votaciones**. Solo puede haber **un punto «En curso»**; se cambia con «Activar en proyección» (atómico). Ver [ARCHITECTURE.md §7.6](ARCHITECTURE.md#76-proyección-proyeccion).
+- **Pedir la palabra (v0.8.0):** con el mismo código de votación, cada delegación pide un turno desde el celular y ve su posición (`#3`), quién tiene el micrófono y el orden completo. El orden es el de llegada al servidor (sin empates) y la mesa modera desde `/admin/pedir-la-palabra` («Dar palabra al siguiente», «Finalizar turno», abrir/cerrar la fila). Ver [ARCHITECTURE.md §7.8](ARCHITECTURE.md#78-pedir-la-palabra-pedir-la-palabra-v080).
+- **Banco de proyectos (v0.8.0):** listado público de iniciativas (12 por página, búsqueda sin tildes), detalle con galería de fotos, objetivos, necesidades, líderes y contactos seguros; la mesa lo administra en `/admin/proyectos` (borradores, hasta 6 fotos optimizadas por proyecto). Ver [ARCHITECTURE.md §7.9](ARCHITECTURE.md#79-banco-de-proyectos-banco-proyectos-v080).
 - **Ingreso sin cuentas:** los votantes usan un código único entregado personalmente a su delegación.
 - **Resultados protegidos en servidor:** mientras una votación está abierta solo se ve la participación ("38 de 55 votos emitidos"); los conteos por opción se revelan únicamente al cerrar y publicar.
 - **Orden del día** de consulta pública.
@@ -98,8 +102,8 @@ sistema_impulso/
 
 | Modo | Rutas |
 |---|---|
-| Votantes (mobile-first) | `/` · `/votar` · `/resultados` · `/orden-del-dia` · `/pedir-la-palabra` · `/banco-proyectos` |
-| Administrador (desktop-first) | `/admin` (control en vivo) · `/admin/preguntas` · `/admin/grupos` · `/admin/orden-del-dia` · `/admin/login` |
+| Votantes (mobile-first) | `/` · `/votar` · `/resultados` · `/orden-del-dia` · `/pedir-la-palabra` · `/banco-proyectos` · `/banco-proyectos/:id` |
+| Administrador (desktop-first) | `/admin` (control en vivo) · `/admin/preguntas` · `/admin/grupos` · `/admin/orden-del-dia` · `/admin/pedir-la-palabra` · `/admin/proyectos` · `/admin/login` |
 | Proyección (16:9) | `/proyeccion` |
 
 ---
@@ -171,6 +175,9 @@ npm run dev                    # http://localhost:5173  (también expuesto en la
    - Si hubo un error en una pregunta con votos: ciérrala, **archívala** y crea una nueva (los votos nunca se editan ni se borran).
 4. **Orden del día** → CRUD, subir/bajar y estado (Pendiente, En curso, Realizado, Aplazado). **«Activar en proyección»** pone un punto «En curso» (si ya había otro, eliges si pasa a *Realizado* o *Pendiente*); el punto activo lleva el badge «ACTIVO EN PROYECCIÓN» y el botón **«Finalizar»**. Solo un punto puede estar en curso (lo garantiza la base de datos). El switch «Mostrar votaciones» también está aquí como acceso rápido.
 
+5. **Pedir la palabra** → interruptor «Aceptar solicitudes» (cerrada: nadie nuevo entra, pero quien esperaba conserva su lugar), **«Dar palabra al siguiente»** (cierra al que estaba hablando en la misma operación), «Finalizar turno», «Dar la palabra» / «Quitar» por fila y «Limpiar fila» para iniciar un nuevo bloque de debate. Se actualiza en vivo (Realtime + respaldo cada 3 s).
+6. **Banco de proyectos** → «Nuevo proyecto»: Iniciativa, Objetivos y Necesidades (obligatorios), líderes y contactos (WhatsApp, teléfono, correo, Instagram, web u otro; se validan por tipo), hasta 6 fotos (se optimizan en el navegador; la primera es la portada), orden y switch **Publicado** (apagado = borrador solo visible para admins). «Ocultar»/«Publicar», «Ver» y «Eliminar» (borra también las fotos).
+
 > La sesión del admin vive en su propia clave (`impulso-admin-auth`) y **nunca** viaja en las llamadas de `/votar` ni `/proyeccion` (cliente público sin sesión). Aun así, para ensayar como votante en el mismo computador es más claro usar una **ventana de incógnito**.
 
 ### Usar la proyección `/proyeccion`
@@ -225,22 +232,27 @@ Operación el día del evento: **[`docs/RUNBOOK_ASAMBLEA.md`](./docs/RUNBOOK_ASA
 
 Se ejecuta **solo contra el proyecto de staging** (mismo esquema: migraciones + Edge Functions), nunca contra producción.
 
-### Migración pendiente en producción (v0.7.0)
+### Migraciones pendientes en producción (v0.8.0)
 
 | Migración | Versión | Estado |
 |---|---|---|
 | `20261221120000_multi_winner_ballots.sql` | 0.6.0 · elecciones de múltiples ganadores (`cast_ballot`) | ✅ Aplicada en producción y staging (pgTAP 33/33 + 41/41, estrés multi-ganador 47/47, regresión 25/25) |
-| `20261222120000_projection_agenda_control.sql` | 0.7.0 · punto activo único + «Mostrar votaciones» (`projection_settings`) | ⏳ **Solo staging** (pgTAP 36/36, Realtime en vivo 27/27) |
+| `20261222120000_projection_agenda_control.sql` | 0.7.0 · punto activo único + «Mostrar votaciones» (`projection_settings`) | ✅ Aplicada en producción y staging (pgTAP 36/36, Realtime en vivo 27/27) |
+| `20261223120000_floor_queue.sql` | 0.8.0 · Pedir la palabra (`floor_settings`, `floor_requests`, RPCs) | ⏳ **Solo staging** (pgTAP 39/39, 20 solicitudes simultáneas en vivo) |
+| `20261223120100_projects_bank.sql` | 0.8.0 · Banco de proyectos (`projects`, `project_images`, bucket `project-images`) | ⏳ **Solo staging** (pgTAP 24/24, paginación/búsqueda/Storage en vivo) |
+| `20261223120200_projects_bank_public_policies.sql` | 0.8.0 · políticas de lectura de `anon` separadas (corrección) | ⏳ **Solo staging** |
 
 Para producción (servidores de Scouts de Antioquia / `sistema_impulso`), **solo con aprobación de la comisión** y sin ninguna votación abierta:
 
 ```bash
 cat supabase/.temp/project-ref               # debe ser el ref de producción (sistema_impulso)
-npx supabase db push --remote --dry-run      # debe listar SOLO 20261222120000_projection_agenda_control.sql
-npx supabase db push --remote                # aplica la migración al proyecto vinculado (producción)
+npx supabase db push --remote --dry-run      # debe listar EXACTAMENTE las 3 migraciones ⏳ de la tabla (20261223…), en ese orden
+npx supabase db push --remote                # aplica las 3 al proyecto vinculado (producción)
 ```
 
-Después: `npm run gen:types` (los tipos ya están generados desde staging y deben salir idénticos) y desplegar el frontend (Cloudflare Pages) **en la misma ventana**: el frontend nuevo usa `get_projection_state` (y `/admin` las RPCs de proyección), que no existen antes de la migración. Las Edge Functions no cambian. Tras aplicar, `/proyeccion` arranca en **Orden del día** (`show_voting = false`): enciende «Mostrar votaciones» desde `/admin` antes de la primera votación.
+Después: `npm run gen:types` (los tipos ya están generados desde staging y deben salir idénticos) y desplegar el frontend (Cloudflare Pages) **en la misma ventana**: el frontend nuevo usa `get_floor_queue_state` y las tablas `projects`, que no existen antes de las migraciones. Las Edge Functions no cambian. Tras aplicar:
+
+- La fila de palabra arranca **abierta** y vacía; el Banco de proyectos arranca vacío (cárgalo desde `/admin/proyectos`).
 
 ### Entorno permanente de staging
 

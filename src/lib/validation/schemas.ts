@@ -130,6 +130,44 @@ export const ProjectionStateSchema = z.object({
 });
 export type ProjectionState = z.infer<typeof ProjectionStateSchema>;
 
+// ---------- Pedir la palabra (§7.8) ----------
+export const FloorRequestStatusSchema = z.enum(['waiting', 'speaking', 'done', 'cancelled']);
+
+export const MyFloorRequestSchema = z.object({
+  id: z.uuid(),
+  queue_seq: z.number().int(),
+  status: FloorRequestStatusSchema,
+  /** Posición en la fila (1 = el siguiente) o null si ya no espera. */
+  position: z.number().int().nullable(),
+  requested_at: z.string(),
+  started_at: z.string().nullable(),
+});
+export type MyFloorRequest = z.infer<typeof MyFloorRequestSchema>;
+
+export const FloorQueueStateSchema = z.object({
+  is_open: z.boolean(),
+  server_now: z.string(),
+  /** null = sin token; false = token inválido/expirado/revocado o grupo inactivo. */
+  session_valid: z.boolean().nullable(),
+  group_name: z.string().nullable(),
+  speaking: z
+    .object({ queue_seq: z.number().int(), group_name: z.string(), started_at: z.string().nullable(), is_mine: z.boolean().nullable() })
+    .nullable(),
+  waiting_count: z.number().int(),
+  queue: z.array(
+    z.object({ position: z.number().int(), queue_seq: z.number().int(), group_name: z.string(), requested_at: z.string(), is_mine: z.boolean() }),
+  ),
+  my_request: MyFloorRequestSchema.nullable(),
+});
+export type FloorQueueState = z.infer<typeof FloorQueueStateSchema>;
+
+export const RequestFloorResultSchema = z.object({
+  ok: z.literal(true),
+  idempotent_replay: z.boolean(),
+  request: MyFloorRequestSchema,
+});
+export type RequestFloorResult = z.infer<typeof RequestFloorResultSchema>;
+
 // ---------- Formulario de código (§12.3: 8 caracteres, alfabeto sin ambigüedad) ----------
 export const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 

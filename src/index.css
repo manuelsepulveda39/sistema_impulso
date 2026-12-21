@@ -52,6 +52,10 @@
   --shadow-float: 0 18px 40px -18px rgb(0 0 0 / 0.55);
 
   --animate-rise: impulso-rise 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  /* Fase 5: pulso de la mano (Pedir la palabra) y resplandor de «¡Es tu turno!». Usar con motion-safe:. */
+  --animate-breathe: impulso-breathe 2.4s ease-in-out infinite;
+  --animate-glow: impulso-glow 1.8s ease-in-out infinite;
+  --animate-shimmer: impulso-shimmer 1.6s linear infinite;
 }
 
 @layer base {
@@ -139,5 +143,52 @@
   to {
     opacity: 1;
     transform: none;
+  }
+}
+
+/* Pedir la palabra: la mano «respira» invitando a tocar */
+@keyframes impulso-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.06);
+  }
+}
+
+/* «¡Es tu turno!»: resplandor naranja ↔ lima */
+@keyframes impulso-glow {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 3px rgb(240 89 43 / 0.9),
+      0 0 32px 4px rgb(240 89 43 / 0.55);
+  }
+  50% {
+    box-shadow:
+      0 0 0 3px rgb(170 185 26 / 0.95),
+      0 0 44px 8px rgb(170 185 26 / 0.5);
+  }
+}
+
+/* Esqueletos de carga (Banco de proyectos) */
+@keyframes impulso-shimmer {
+  from {
+    background-position: -200% 0;
+  }
+  to {
+    background-position: 200% 0;
+  }
+}
+
+/* Esqueleto de carga (respeta prefers-reduced-motion: sin brillo animado) */
+.skeleton {
+  background: linear-gradient(90deg, rgb(255 255 255 / 0.06) 0%, rgb(255 255 255 / 0.16) 50%, rgb(255 255 255 / 0.06) 100%);
+  background-size: 200% 100%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .skeleton {
+    animation: var(--animate-shimmer);
   }
 }

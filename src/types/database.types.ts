@@ -153,6 +153,106 @@ export type Database = {
           },
         ]
       }
+      floor_requests: {
+        Row: {
+          client_request_id: string
+          id: string
+          queue_seq: number
+          requested_at: string
+          resolved_at: string | null
+          started_at: string | null
+          status: string
+          voter_group_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          client_request_id: string
+          id?: string
+          queue_seq?: never
+          requested_at?: string
+          resolved_at?: string | null
+          started_at?: string | null
+          status?: string
+          voter_group_id: string
+        }
+        Update: {
+          client_request_id?: string
+          id?: string
+          queue_seq?: never
+          requested_at?: string
+          resolved_at?: string | null
+          started_at?: string | null
+          status?: string
+          voter_group_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "floor_requests_voter_group_id_fkey"
+            columns: ["voter_group_id"]
+            isOneToOne: false
+            referencedRelation: "voter_groups"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      floor_settings: {
+        Row: {
+          id: number
+          is_open: boolean
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          id?: number
+          is_open?: boolean
+          updated_at?: string
+        }
+        Update: {
+          id?: number
+          is_open?: boolean
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      project_images: {
+        Row: {
+          alt_text: string | null
+          created_at: string
+          display_order: number
+          id: string
+          image_path: string
+          project_id: string
+          thumb_path: string
+        }
+        ComputedFields: never
+        Insert: {
+          alt_text?: string | null
+          created_at?: string
+          display_order?: number
+          id?: string
+          image_path: string
+          project_id: string
+          thumb_path: string
+        }
+        Update: {
+          alt_text?: string | null
+          created_at?: string
+          display_order?: number
+          id?: string
+          image_path?: string
+          project_id?: string
+          thumb_path?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "project_images_project_id_fkey"
+            columns: ["project_id"]
+            isOneToOne: false
+            referencedRelation: "projects"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       projection_settings: {
         Row: {
           id: number
@@ -168,6 +268,52 @@ export type Database = {
         Update: {
           id?: number
           show_voting?: boolean
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      projects: {
+        Row: {
+          contacts: NonNullable<Json>
+          created_at: string
+          display_order: number
+          id: string
+          initiative: string
+          is_published: boolean
+          leaders: NonNullable<Json>
+          needs: string
+          objectives: string
+          objectives_excerpt: string | null
+          search_text: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          contacts?: NonNullable<Json>
+          created_at?: string
+          display_order?: number
+          id?: string
+          initiative: string
+          is_published?: boolean
+          leaders?: NonNullable<Json>
+          needs: string
+          objectives: string
+          objectives_excerpt?: never
+          search_text?: string
+          updated_at?: string
+        }
+        Update: {
+          contacts?: NonNullable<Json>
+          created_at?: string
+          display_order?: number
+          id?: string
+          initiative?: string
+          is_published?: boolean
+          leaders?: NonNullable<Json>
+          needs?: string
+          objectives?: string
+          objectives_excerpt?: never
+          search_text?: string
           updated_at?: string
         }
         Relationships: []
@@ -403,11 +549,20 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      admin_advance_floor_request: {
+        Args: { p_action: string; p_request_id: string }
+        Returns: Json
+      }
       admin_archive_question: {
         Args: { p_question_id: string; p_reason?: string }
         Returns: Json
       }
+      admin_clear_floor_queue: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
       admin_close_question: { Args: { p_question_id: string }; Returns: Json }
+      admin_get_floor_queue: { Args: Record<PropertyKey, never>; Returns: Json }
       admin_get_live_participation: {
         Args: Record<PropertyKey, never>
         Returns: Json
@@ -422,6 +577,11 @@ export type Database = {
         Args: { p_ids: string[]; p_question_id: string }
         Returns: undefined
       }
+      admin_reorder_project_images: {
+        Args: { p_ids: string[]; p_project_id: string }
+        Returns: undefined
+      }
+      admin_reorder_projects: { Args: { p_ids: string[] }; Returns: undefined }
       admin_reorder_questions: { Args: { p_ids: string[] }; Returns: undefined }
       admin_revoke_group_sessions: {
         Args: { p_group_id: string }
@@ -431,12 +591,17 @@ export type Database = {
         Args: { p_item_id: string; p_previous_status?: string }
         Returns: Json
       }
+      admin_set_floor_open: { Args: { p_is_open: boolean }; Returns: Json }
       admin_set_projection_mode: {
         Args: { p_show_voting: boolean }
         Returns: Json
       }
       admin_set_results_visible: {
         Args: { p_question_id: string; p_visible: boolean }
+        Returns: Json
+      }
+      cancel_my_floor_request: {
+        Args: { p_session_token: string }
         Returns: Json
       }
       cast_ballot: {
@@ -457,11 +622,19 @@ export type Database = {
         }
         Returns: Json
       }
+      get_floor_queue_state: {
+        Args: { p_session_token?: string }
+        Returns: Json
+      }
       get_projection_state: { Args: Record<PropertyKey, never>; Returns: Json }
       get_results_summary: { Args: { p_question_id?: string }; Returns: Json }
       get_voter_context: { Args: { p_session_token: string }; Returns: Json }
       is_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
       logout_voter: { Args: { p_session_token: string }; Returns: undefined }
+      request_floor: {
+        Args: { p_client_request_id: string; p_session_token: string }
+        Returns: Json
+      }
       svc_create_voter_groups: {
         Args: { p_actor_id: string; p_groups: Json }
         Returns: Json

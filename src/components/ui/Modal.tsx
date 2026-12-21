@@ -7,10 +7,10 @@ interface ModalProps {
   children: ReactNode;
   onClose: () => void;
   actions?: ReactNode;
-  size?: 'sm' | 'md' | 'lg';
+  size?: 'sm' | 'md' | 'lg' | 'xl';
 }
 
-const WIDTH = { sm: 'w-[min(92vw,400px)]', md: 'w-[min(94vw,560px)]', lg: 'w-[min(96vw,760px)]' } as const;
+const WIDTH = { sm: 'w-[min(92vw,400px)]', md: 'w-[min(94vw,560px)]', lg: 'w-[min(96vw,760px)]', xl: 'w-[min(96vw,1040px)]' } as const;
 
 /** Modal accesible basado en <dialog> nativo (foco atrapado y Escape gratis). */
 export function Modal({ open, title, children, onClose, actions, size = 'sm' }: ModalProps) {

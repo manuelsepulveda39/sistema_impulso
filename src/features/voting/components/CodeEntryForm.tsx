@@ -7,8 +7,11 @@ import { validateVoterCode } from '@/lib/rpc';
 import { formatVoterCodeInput, VoterCodeFormSchema } from '@/lib/validation/schemas';
 import { saveVoterSession } from '@/lib/voterSession';
 
-/** Pantalla 2 — Ingreso de código (ARCHITECTURE.md §7.2). */
-export function CodeEntryForm({ notice }: { notice?: string | null }) {
+/**
+ * Pantalla 2 — Ingreso de código (ARCHITECTURE.md §7.2). También la usa /pedir-la-palabra:
+ * la sesión guardada sirve para ambas vistas.
+ */
+export function CodeEntryForm({ notice, title = 'Votaciones' }: { notice?: string | null; title?: string }) {
   const inputId = useId();
   const hintId = useId();
   const titleId = useId();
@@ -64,7 +67,7 @@ export function CodeEntryForm({ notice }: { notice?: string | null }) {
   return (
     <section aria-labelledby={titleId} className="w-full max-w-sm space-y-6 text-center motion-safe:animate-rise lg:max-w-md">
       <h1 id={titleId} className="text-[2.6rem] leading-none font-extrabold tracking-wide text-white uppercase lg:text-5xl">
-        Votaciones
+        {title}
       </h1>
 
       {notice ? <InlineAlert tone="info">{notice}</InlineAlert> : null}

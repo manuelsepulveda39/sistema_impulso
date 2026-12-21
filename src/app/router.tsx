@@ -26,6 +26,10 @@ export const router = createBrowserRouter([
         path: '/banco-proyectos',
         lazy: () => import('@/features/projects/pages/ProjectsPage').then((m) => ({ Component: m.ProjectsPage })),
       },
+      {
+        path: '/banco-proyectos/:id',
+        lazy: () => import('@/features/projects/pages/ProjectDetailPage').then((m) => ({ Component: m.ProjectDetailPage })),
+      },
       { path: '*', element: <NotFoundPage /> },
     ],
   },
@@ -44,6 +48,11 @@ export const router = createBrowserRouter([
           { path: 'preguntas', lazy: () => import('@/features/admin/pages/QuestionsPage').then((m) => ({ Component: m.QuestionsPage })) },
           { path: 'grupos', lazy: () => import('@/features/admin/pages/GroupsPage').then((m) => ({ Component: m.GroupsPage })) },
           { path: 'orden-del-dia', lazy: () => import('@/features/admin/pages/AgendaAdminPage').then((m) => ({ Component: m.AgendaAdminPage })) },
+          {
+            path: 'pedir-la-palabra',
+            lazy: () => import('@/features/admin/pages/FloorModerationPage').then((m) => ({ Component: m.FloorModerationPage })),
+          },
+          { path: 'proyectos', lazy: () => import('@/features/admin/pages/ProjectsAdminPage').then((m) => ({ Component: m.ProjectsAdminPage })) },
           { path: '*', lazy: () => import('@/features/admin/pages/LiveControlPage').then((m) => ({ Component: m.LiveControlPage })) },
         ],
       },

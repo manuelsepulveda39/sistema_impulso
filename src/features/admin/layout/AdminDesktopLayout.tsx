@@ -9,11 +9,8 @@ const NAV: Array<{ to: string; label: string; icon: ReactNode; end?: boolean }> 
   { to: '/admin/preguntas', label: 'Preguntas y opciones', icon: <BallotBoxIcon /> },
   { to: '/admin/grupos', label: 'Grupos y códigos', icon: <UsersIcon /> },
   { to: '/admin/orden-del-dia', label: 'Orden del día', icon: <AgendaIcon /> },
-];
-
-const FUTURE: Array<{ label: string; icon: ReactNode }> = [
-  { label: 'Pedir la palabra (moderación)', icon: <HandIcon /> },
-  { label: 'Banco de proyectos', icon: <ProjectsIcon /> },
+  { to: '/admin/pedir-la-palabra', label: 'Pedir la palabra', icon: <HandIcon /> },
+  { to: '/admin/proyectos', label: 'Banco de proyectos', icon: <ProjectsIcon /> },
 ];
 
 const ROLE_LABEL = { owner: 'Propietario', admin: 'Administrador', moderator: 'Moderador' } as const;
@@ -58,19 +55,6 @@ export function AdminDesktopLayout() {
             <ExternalIcon />
             Abrir proyección
           </a>
-
-          <p className="px-3 pt-6 pb-1 text-[0.7rem] font-extrabold tracking-wider text-white/45 uppercase">Próximas fases</p>
-          {FUTURE.map((item) => (
-            <span
-              key={item.label}
-              aria-disabled="true"
-              className="flex cursor-not-allowed items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-bold text-white/40 [&_svg]:size-5"
-            >
-              {item.icon}
-              <span className="flex-1">{item.label}</span>
-              <span className="rounded-full bg-white/10 px-2 py-0.5 text-[0.6rem] tracking-wide uppercase">Próximamente</span>
-            </span>
-          ))}
         </nav>
 
         <div className="space-y-3 border-t border-white/10 px-5 py-4">

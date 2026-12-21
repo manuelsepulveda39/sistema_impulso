@@ -45,6 +45,16 @@ const SERVER_CODES = [
   'INVALID_PREVIOUS_STATUS',
   'AGENDA_ITEM_NOT_FOUND',
   'INVALID_PROJECTION_MODE',
+  // Pedir la palabra (Fase 5)
+  'FLOOR_QUEUE_CLOSED',
+  'ALREADY_IN_QUEUE',
+  'FLOOR_ALREADY_SPEAKING',
+  'NO_ACTIVE_FLOOR_REQUEST',
+  'FLOOR_REQUEST_NOT_FOUND',
+  'INVALID_FLOOR_ACTION',
+  'INVALID_FLOOR_TRANSITION',
+  // Banco de proyectos (Fase 5)
+  'TOO_MANY_PROJECT_IMAGES',
 ] as const;
 
 /** Códigos generados en el cliente (red, validación, errores estándar de PostgreSQL/Auth/Storage). */
@@ -171,6 +181,14 @@ const MESSAGES: Partial<Record<AppErrorCode, string>> = {
   AGENDA_ITEM_NOT_FOUND: 'El punto del orden del día ya no existe. Recarga la lista.',
   INVALID_PREVIOUS_STATUS: 'El punto anterior solo puede pasar a Realizado o Pendiente.',
   INVALID_PROJECTION_MODE: 'Modo de proyección no válido.',
+  FLOOR_QUEUE_CLOSED: 'La fila de palabra está cerrada por el momento.',
+  ALREADY_IN_QUEUE: 'Tu grupo ya está en la fila de palabra.',
+  FLOOR_ALREADY_SPEAKING: 'Ya tienes la palabra: el moderador cerrará tu turno al terminar.',
+  NO_ACTIVE_FLOOR_REQUEST: 'Tu grupo no tiene un turno en espera.',
+  FLOOR_REQUEST_NOT_FOUND: 'Ese turno ya no existe. Recarga la fila.',
+  INVALID_FLOOR_ACTION: 'Acción de moderación no válida.',
+  INVALID_FLOOR_TRANSITION: 'Ese turno cambió de estado. Recarga la fila.',
+  TOO_MANY_PROJECT_IMAGES: 'Cada proyecto admite como máximo 6 imágenes.',
   IN_USE: 'No se puede eliminar: tiene votos asociados. Desactívalo en su lugar.',
   NOT_FOUND: 'El registro no existe o no tienes permiso para verlo.',
   UPLOAD_FAILED: 'No se pudo subir la imagen. Inténtalo de nuevo.',

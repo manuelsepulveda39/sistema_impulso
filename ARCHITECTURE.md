@@ -7,7 +7,7 @@
 | Sistema | Sistema IMPULSO |
 | Evento | Asamblea Nacional Rover — Scouts de Colombia / Red de Jóvenes - Scouts de Colombia |
 | Equipo | Comisión Regional de Proyectos — Región Antioquia Scout 2026 |
-| Fase actual | **Fases 1–4 completadas** (producción `sistema_impulso` + staging permanente `tsdlzsizxqkgkiqeotqc`). **v0.7.0 — control de proyección y punto activo del Orden del día** (migración 08) aplicada y probada **solo en staging**, pendiente aprobación para producción. **v0.6.0 — elecciones de múltiples ganadores** (migración 07): aplicada en staging y en producción ([§8.3](#83-migraciones-de-la-fase-1)). |
+| Fase actual | **Fases 1–5 implementadas** (producción `sistema_impulso` + staging permanente `tsdlzsizxqkgkiqeotqc`). **v0.8.0 — Fase 5: Pedir la palabra y Banco de proyectos** (migraciones 09–11) aplicada y probada **solo en staging**, pendiente aprobación para producción. **v0.7.0 — control de proyección y punto activo del Orden del día** (migración 08): aplicada en staging y en producción. **v0.6.0 — elecciones de múltiples ganadores** (migración 07): aplicada en staging y en producción ([§8.3](#83-migraciones-de-la-fase-1)). |
 | Presupuesto de infraestructura | **$0 USD** (planes gratuitos que no entren en suspensión durante el evento) |
 | Zona horaria de referencia | `America/Bogota` (UTC−5). La base de datos guarda todo en `timestamptz` (UTC). |
 
@@ -206,13 +206,13 @@ features/<feature>/
 
 | Modo | Rutas | Enfoque | Layout |
 |---|---|---|---|
-| **Votantes** | `/`, `/votar`, `/resultados`, `/orden-del-dia`, `/pedir-la-palabra`, `/banco-proyectos` | **Mobile-first**. En computador se presenta como columna centrada (máx. ~480 px) sobre el fondo morado, conservando la identidad visual. | `MobileVoterLayout` |
-| **Administrador** | `/admin/login`, `/admin` (resumen), `/admin/agenda`, `/admin/grupos`, `/admin/preguntas`, `/admin/preguntas/:id`, `/admin` (Control en vivo), `/admin/palabra` (F5), `/admin/proyectos` (F5) | **Desktop-first**: barra lateral, tablas de datos, modales ágiles, controles en vivo. Usable en tablet; no optimizado para celular. | `AdminDesktopLayout` |
+| **Votantes** | `/`, `/votar`, `/resultados`, `/orden-del-dia`, `/pedir-la-palabra`, `/banco-proyectos`, `/banco-proyectos/:id` | **Mobile-first**. En computador se presenta como columna centrada (máx. ~480 px) sobre el fondo morado, conservando la identidad visual. | `MobileVoterLayout` |
+| **Administrador** | `/admin/login`, `/admin` (resumen), `/admin/agenda`, `/admin/grupos`, `/admin/preguntas`, `/admin/preguntas/:id`, `/admin` (Control en vivo), `/admin/pedir-la-palabra` (v0.8.0), `/admin/proyectos` (v0.8.0) | **Desktop-first**: barra lateral, tablas de datos, modales ágiles, controles en vivo. Usable en tablet; no optimizado para celular. | `AdminDesktopLayout` |
 | **Proyección** | `/proyeccion` (opcional `/proyeccion/:questionId`) | **16:9 panorámico**, solo lectura, tipografía gigante, sin interacción. Pensado para 1920×1080 y escalado con unidades `vw`/`vh`. | `ProjectionLayout` |
 
 - `/admin` y `/proyeccion` se cargan con `React.lazy` para no aumentar el bundle del votante.
 - Las rutas de admin están protegidas en el frontend **solo por UX**; la protección real está en RLS/RPC ([§12](#12-seguridad)).
-- `/pedir-la-palabra` y `/banco-proyectos` muestran un estado "Próximamente" hasta la Fase 5.
+- **v0.8.0:** `/pedir-la-palabra` ([§7.8](#78-pedir-la-palabra-pedir-la-palabra-v080)), `/banco-proyectos` y `/banco-proyectos/:id` ([§7.9](#79-banco-de-proyectos-banco-proyectos-v080)) son módulos completos, cada uno en su propio chunk lazy. Admin: `/admin/pedir-la-palabra` y `/admin/proyectos`.
 
 ---
 
@@ -326,7 +326,8 @@ Lista pública de solo lectura de `agenda_items` ordenada por `display_order`, c
 | **Grupos / Delegaciones** | Nombre, `votes_allowed`, estado activo; generación masiva, regeneración individual, impresión/exportación (CSV/PDF imprimible) de códigos **en el momento de crearlos** (después no se pueden recuperar). |
 | **Preguntas y opciones** | Crear, editar, eliminar. **Bloqueo estricto** de edición/eliminación si la pregunta tiene votos (lo impone la BD); si hubo un error en una pregunta con votos se **archiva** y se crea otra. Subida de foto opcional por opción (WebP comprimido → Storage). Ciclo de vida `draft → open → closed → archived` y botón explícito "Revelar resultados". |
 | **Monitoreo en vivo** | Participación X de Y por pregunta abierta, vía Realtime Broadcast. Sin conteos por opción mientras está abierta (el admin tampoco los ve en la UI hasta cerrar, para evitar filtraciones por pantalla compartida). |
-| **Pedir la palabra** (F5) | Moderación de la cola: siguiente, en uso de la palabra, atendido, cancelar. |
+| **Pedir la palabra** (v0.8.0) | `/admin/pedir-la-palabra`: switch «Aceptar solicitudes» (Abierta/Cerrada), contador en espera, «Limpiar fila» (con confirmación), tarjeta «En el micrófono» con tiempo transcurrido y «Finalizar turno», botón grande «Dar palabra al siguiente», tabla «Cola en espera» (#, grupo, hora exacta del servidor, «Dar la palabra» / «Quitar») e «Historial reciente» del día. Realtime + polling 3 s. |
+| **Banco de proyectos** (v0.8.0) | `/admin/proyectos`: tabla con búsqueda, filtro publicado/borrador, portada, iniciativa, n.º de fotos y líderes, estado, orden (subir/bajar) y acciones Editar / Publicar-Ocultar / Ver en público / Eliminar. Formulario con Iniciativa, Objetivos y Necesidades (obligatorios), editor dinámico de líderes y contactos (validación Zod por tipo), hasta 6 imágenes (arrastrar o elegir, compresión WebP full + thumb, vista previa, reordenar —la primera es la portada—, texto alternativo, quitar), orden y switch Publicado. Borrar proyecto o imagen borra también sus archivos. |
 
 **Ciclo de vida de una pregunta:**
 
@@ -338,6 +339,27 @@ Lista pública de solo lectura de `agenda_items` ordenada por `display_order`, c
 ```
 
 Las transiciones se hacen **solo vía RPCs de admin** que validan el estado de origen; no se permite `UPDATE` directo de `status`.
+
+### 7.8 Pedir la palabra (`/pedir-la-palabra`, v0.8.0)
+
+- **Sesión:** la misma del votante (`impulso.voter.v1`). Sin sesión se muestra el mismo velo de código de `/votar` con el título «PEDIR LA PALABRA» (`validate-voter-code`); al ingresar, la sesión sirve para ambas vistas.
+- **Datos:** `get_floor_queue_state(token)` con **polling cada 6 s** (pausado con la pestaña oculta) + botón «Actualizar ahora». **Sin WebSockets para votantes** (cientos de celulares).
+- **Orden:** exclusivamente `queue_seq` (identity asignada por el servidor al insertar; sin empates, ni siquiera en el mismo milisegundo). Nunca la hora del cliente.
+- **4 estados de la tarjeta principal:** *Listo* (mano con pulso + botón naranja «PEDIR LA PALABRA») · *En espera* (medalla dorada `#N`, «Hay X grupos antes que tú», «Pedido a las HH:MM:SS» en America/Bogota, «Cancelar mi turno» con confirmación) · *¡Es tu turno!* (resplandor naranja/lima; anillo estático con `prefers-reduced-motion`) · *Fila cerrada* (si el grupo ya esperaba, conserva su posición).
+- **Panel en vivo:** «En el micrófono ahora» y «Orden de palabra» (`#1…`), con el propio grupo resaltado en lima y la etiqueta «Tú». En escritorio, 2 columnas.
+- **Idempotencia:** el `client_request_id` se guarda en localStorage (`impulso.floorRequest.v1`) **antes** de llamar a `request_floor`; tras un corte de red se reutiliza (el servidor devuelve el mismo turno con `idempotent_replay`). Se descarta al confirmar, al cancelar o cuando el servidor ya no reporta un turno activo.
+- Un grupo tiene como máximo **un turno activo** (`waiting`/`speaking`); al pasar a `done`/`cancelled` puede volver a pedir. Quien está hablando no puede cancelarse: lo cierra el moderador.
+- Datos públicos: solo nombres de grupo, posiciones y horas. Nunca `code_hash`, tokens, ids de grupos ni `client_request_id`.
+
+### 7.9 Banco de proyectos (`/banco-proyectos`, v0.8.0)
+
+- **Listado:** paginado con `range()` (`PAGE_SIZE = 12`) y botón dorado «Cargar más proyectos» con «Mostrando X de Y» (sin scroll infinito). Solo trae lo que pinta la tarjeta: `initiative`, `objectives_excerpt` (240 caracteres, columna generada), `leaders`, la **miniatura** de la primera imagen (`cover:project_images(thumb_path)` con orden y `limit 1` en la tabla referenciada) y el **conteo** de fotos.
+- **Búsqueda:** en servidor, con antirrebote de 300 ms, **sin tildes ni mayúsculas** (`search_text` normalizado por trigger + índice trigram; el cliente normaliza igual y elimina comodines de LIKE). Pastilla con el total («18 iniciativas»).
+- **Tarjeta:** portada 16:10 *lazy* con degradado, insignia 📷 N si hay más de una foto, marcador `icon-proyectos` sin fotos, título y extracto en 2 líneas, hasta 2 líderes + «+N más», «Ver proyecto →».
+- **Detalle `/banco-proyectos/:id`:** «← Volver al banco», «Compartir» (Web Share API o copiar enlace), galería con *scroll-snap* (deslizar), flechas y miniaturas en escritorio y visor a pantalla completa (Esc, ×, ← →), tarjetas Objetivos (acento lima) y Necesidades (acento dorado) que respetan saltos de línea, líderes como chips y contactos **saneados** con botón Copiar.
+- **Contactos saneados (nunca un href escrito tal cual):** WhatsApp → `https://wa.me/<dígitos>` (10 dígitos que empiezan por 3 → +57), teléfono → `tel:`, correo → `mailto:` validado, Instagram → `https://instagram.com/<usuario>`, web → solo `http(s)`; `javascript:`, `data:`, etc. se descartan (y la BD los rechaza con un CHECK).
+- **Caché:** 60 s en memoria en el cliente (`src/features/projects/api/`); el panel /admin la invalida al editar. **Sin Realtime.**
+- **Imágenes:** `compressProjectImage(file)` → par WebP (respaldo JPEG) *full* ≤ 1200 px (objetivo < 220 KB) + *thumb* ≤ 480 px (objetivo < 55 KB), mismo formato; rutas `projects/{projectId}/{uuid}-full.webp` y `-thumb.webp`, `cacheControl 31536000`. Máximo 6 por proyecto (trigger en BD).
 
 ---
 
@@ -550,35 +572,70 @@ Lectura solo para admins (RLS); escritura solo desde RPCs.
 | `20261218120400_security_rls.sql` | RLS en todas las tablas, privilegios por columna y `GRANT EXECUTE` mínimos. |
 | `20261218120500_storage_realtime.sql` | Bucket `option-images` + políticas; Broadcast desde triggers. |
 | `20261221120000_multi_winner_ballots.sql` | **v0.6.0** · `questions.winners_count`, `question_options.is_blank` (+ índice único parcial), guardas actualizadas, `admin_open_question` con validación por `winners_count`, nueva `cast_ballot`, `cast_vote` delegado (`USE_CAST_BALLOT` si x > 1), `get_voter_context` / `get_results_summary` / `admin_get_live_participation` / `admin_get_question_results` con `winners_count`, `is_blank` y `selections_cast`. Aplicada en staging y en producción. |
-| `20261222120000_projection_agenda_control.sql` | **v0.7.0** · saneamiento + índice único parcial de punto `in_progress`, RPC `admin_set_active_agenda_item`, trigger de aviso `agenda`, tabla singleton `projection_settings` (RLS sin grants) + `get_projection_state` / `admin_set_projection_mode` + aviso `projection_state`. **Aplicada solo en staging**; producción espera aprobación. |
+| `20261223120000_floor_queue.sql` | **v0.8.0** · Pedir la palabra: `floor_settings` (singleton) + `floor_requests` (FIFO por `queue_seq`, índices únicos parciales), RPCs públicas `get_floor_queue_state` / `request_floor` / `cancel_my_floor_request` y de admin `admin_get_floor_queue` / `admin_set_floor_open` / `admin_advance_floor_request` / `admin_clear_floor_queue`, avisos `floor_queue` y `floor_settings`. **Solo staging.** |
+| `20261223120100_projects_bank.sql` | **v0.8.0** · Banco de proyectos: `pg_trgm`, `projects` (+ `search_text`, `objectives_excerpt`, CHECK de líderes/contactos), `project_images` (máx. 6), RLS, `admin_reorder_projects` / `admin_reorder_project_images`, bucket público `project-images` (512 KB, webp/jpeg/png) con escritura solo admin. **Solo staging.** |
+| `20261223120200_projects_bank_public_policies.sql` | **v0.8.0** · Corrección detectada por pgTAP: la política SELECT compartida llamaba a `is_admin()`, que `anon` no puede ejecutar (42501). Se separan las políticas de lectura por rol. **Solo staging.** |
+| `20261222120000_projection_agenda_control.sql` | **v0.7.0** · saneamiento + índice único parcial de punto `in_progress`, RPC `admin_set_active_agenda_item`, trigger de aviso `agenda`, tabla singleton `projection_settings` (RLS sin grants) + `get_projection_state` / `admin_set_projection_mode` + aviso `projection_state`. Aplicada en staging y en producción. |
 
 El esquema `app_private` **no** está en `api.schemas`: PostgREST no lo expone.
 
-### 8.4 Tablas de fases futuras (esquema conceptual, no se migran en Fase 1)
+### 8.4 Tablas de la Fase 5 (v0.8.0, migraciones 09–11)
+
+#### `floor_settings` (fila única)
+
+| Columna | Notas |
+|---|---|
+| `id` smallint PK default 1, `CHECK (id = 1)` | Fila única |
+| `is_open` boolean default `true` | ¿Se reciben nuevas solicitudes? |
+| `updated_at` timestamptz | |
 
 #### `floor_requests` — Pedir la palabra
 
 | Columna | Notas |
 |---|---|
 | `id` uuid PK | |
-| `voter_group_id` uuid FK | Grupo que solicita |
-| `voter_session_id` uuid FK null | Sesión desde la que se pidió |
-| `speaker_name` text | Nombre de quien intervendrá |
-| `topic` text null | Tema breve |
-| `agenda_item_id` uuid FK null | Punto del orden del día |
-| `status` text | `waiting` → `speaking` → `attended` / `cancelled` |
-| `created_at` timestamptz default **now() del servidor** | **Único criterio de orden** (nunca hora del cliente) |
-| `called_at`, `finished_at` timestamptz | |
-| `handled_by` uuid FK → `admin_users` | |
+| `queue_seq` bigint `GENERATED ALWAYS AS IDENTITY` UNIQUE | **Único criterio de orden** (FIFO exacto, sin empates) |
+| `voter_group_id` uuid FK → `voter_groups` `ON DELETE CASCADE` | Grupo que solicita |
+| `client_request_id` uuid UNIQUE | Idempotencia (doble clic / corte de red) |
+| `status` text | `waiting` → `speaking` → `done` / `cancelled` |
+| `requested_at` timestamptz default **now() del servidor** | |
+| `started_at`, `resolved_at` timestamptz null | |
 
-- Índice `(status, created_at, id)`; desempate determinista por `id`.
-- Índice único parcial `(voter_group_id) WHERE status IN ('waiting','speaking')` → una solicitud activa por grupo (*por confirmar*).
-- Inserción solo vía RPC `request_floor(p_session_token, …)`; moderación vía RPC de admin.
+- Índices: único parcial `(voter_group_id) WHERE status IN ('waiting','speaking')` (un turno activo por grupo), único parcial `((true)) WHERE status = 'speaking'` (un solo micrófono) y `(status, queue_seq)`.
+- Ambas tablas con RLS **sin políticas ni grants**: todo pasa por RPC `SECURITY DEFINER`. No se bloquea `voter_groups` (sin contención con `cast_ballot`); las carreras las resuelven los índices únicos (`23505` → `ALREADY_IN_QUEUE` o *replay*).
 
 #### `projects` — Banco de proyectos
 
 | Columna | Notas |
 |---|---|
+| `id` uuid PK | |
+| `initiative` text (3–180) | Título de la iniciativa |
+| `objectives`, `needs` text (1–6000) | Se muestran respetando saltos de línea |
+| `leaders` jsonb `[{name, role?}]` | ≤ 20; validado por CHECK (`app_private.valid_project_leaders`) |
+| `contacts` jsonb `[{type, label?, value}]` | ≤ 20; `type` ∈ whatsapp, phone, email, instagram, web, other; sin esquemas peligrosos (CHECK) |
+| `is_published` boolean default `true` | El público solo ve lo publicado |
+| `display_order` int | |
+| `objectives_excerpt` text **generada** | `left(objectives, 240)` para las tarjetas |
+| `search_text` text | Mantenido por trigger: minúsculas y sin tildes de iniciativa, objetivos, necesidades y nombres de líderes; índice GIN trigram (`pg_trgm` en `extensions`) |
+| `created_at`, `updated_at` (trigger) | |
+
+- Índice `(is_published, display_order, created_at desc)`.
+
+#### `project_images`
+
+| Columna | Notas |
+|---|---|
+| `id` uuid PK | |
+| `project_id` uuid FK `ON DELETE CASCADE` | |
+| `image_path`, `thumb_path` text | Rutas dentro del bucket `project-images` |
+| `alt_text` text null (≤ 200) | |
+| `display_order` int | La primera es la portada |
+| `created_at` | |
+
+- Índice `(project_id, display_order)`; trigger: máximo **6** imágenes por proyecto (`TOO_MANY_PROJECT_IMAGES`).
+- RLS: `anon` ve solo proyectos publicados y sus imágenes (políticas sin `is_admin()`, migración 11); `authenticated` ve lo publicado o todo si es admin; escritura solo admin. **Sin Realtime.**
+
+---|---|
 | `id` uuid PK | |
 | `title`, `summary` text | |
 | `region`, `category` text | Filtros |
@@ -604,14 +661,18 @@ El esquema `app_private` **no** está en `api.schemas`: PostgREST no lo expone.
 | `logout_voter(p_session_token)` | RPC | `anon` | Marca `revoked_at` (silencioso si el token no existe). |
 | `get_results_summary(p_question_id uuid default null)` | RPC | `anon` | Preguntas `open`/`closed` con participación (`votes_cast` = papeletas, `votes_enabled`, `groups_voted`), `winners_count` y opciones (con `is_blank`); el campo `votes` por opción y `selections_cast` **solo** aparecen si `closed` y `results_visible` (publicadas: candidatos por votos DESC y blanco al final). Sirve a `/resultados` y `/proyeccion`. |
 | `get_projection_state()` | RPC | `anon` | **v0.7.0.** `{ show_voting, updated_at, active_agenda_item }` (punto `in_progress` o `null`). Sin datos de votos. |
-| `agenda_items` | `SELECT` directo con RLS | `anon` | Orden del día (única tabla legible por el público). |
+| `agenda_items` | `SELECT` directo con RLS | `anon` | Orden del día. |
+| `get_floor_queue_state(p_session_token default null)` | RPC | `anon` | **v0.8.0.** `{ is_open, server_now, session_valid, group_name, speaking{queue_seq, group_name, started_at, is_mine}, waiting_count, queue[{position, queue_seq, group_name, requested_at, is_mine}], my_request{id, queue_seq, status, position, requested_at, started_at} }`. `session_valid`: `null` sin token, `false` si no sirve. |
+| `request_floor(p_session_token, p_client_request_id)` | RPC | `anon` | **v0.8.0.** Idempotente → `{ ok, idempotent_replay, request{…, position} }`. Errores: `FLOOR_QUEUE_CLOSED`, `ALREADY_IN_QUEUE` (DETAIL = posición), `REQUEST_ID_CONFLICT`, errores de sesión. |
+| `cancel_my_floor_request(p_session_token)` | RPC | `anon` | **v0.8.0.** Solo el turno propio en `waiting`. `FLOOR_ALREADY_SPEAKING` / `NO_ACTIVE_FLOOR_REQUEST`. |
+| `projects`, `project_images` | `SELECT` directo con RLS | `anon` | **v0.8.0.** Solo proyectos publicados y sus imágenes; búsqueda con `ilike` sobre `search_text`. |
 
 ### 9.2 Administración
 
 **RPCs (usuario autenticado; cada una verifica `is_admin()` y lanza `NOT_ADMIN`):**
-`admin_open_question(id)`, `admin_close_question(id)`, `admin_set_results_visible(id, visible)`, `admin_archive_question(id, reason?)`, `admin_get_live_participation()`, `admin_get_question_results(id)` (solo `closed`/`archived`), `admin_revoke_group_sessions(group_id)`, `admin_reorder_agenda(ids[])`, `admin_reorder_questions(ids[])`, `admin_reorder_options(question_id, ids[])`, **v0.7.0:** `admin_set_active_agenda_item(item_id \| null, previous_status = 'done')` (atómica, serializada con *advisory lock*; `previous_status` ∈ `done`, `pending`; `null` solo desactiva) y `admin_set_projection_mode(show_voting)`. Ambas registran en `audit_log`.
+`admin_open_question(id)`, `admin_close_question(id)`, `admin_set_results_visible(id, visible)`, `admin_archive_question(id, reason?)`, `admin_get_live_participation()`, `admin_get_question_results(id)` (solo `closed`/`archived`), `admin_revoke_group_sessions(group_id)`, `admin_reorder_agenda(ids[])`, `admin_reorder_questions(ids[])`, `admin_reorder_options(question_id, ids[])`, **v0.7.0:** `admin_set_active_agenda_item(item_id \| null, previous_status = 'done')` (atómica, serializada con *advisory lock*; `previous_status` ∈ `done`, `pending`; `null` solo desactiva) y `admin_set_projection_mode(show_voting)`. Ambas registran en `audit_log`. **v0.8.0:** `admin_get_floor_queue()` (`is_open`, `speaking`, `waiting` en orden de `queue_seq` con hora exacta del servidor, `history` = últimos 20 turnos `done`/`cancelled` del día en America/Bogota), `admin_set_floor_open(is_open)`, `admin_advance_floor_request(request_id, action)` con `action` ∈ `start_speaking` (cierra el turno anterior como `done` en la misma transacción; *advisory lock*), `mark_done`, `cancel` (errores `INVALID_FLOOR_ACTION`, `INVALID_FLOOR_TRANSITION`, `FLOOR_REQUEST_NOT_FOUND`), `admin_clear_floor_queue()` (`waiting`/`speaking` → `cancelled`), `admin_reorder_projects(ids[])` y `admin_reorder_project_images(project_id, ids[])`. Las de la fila registran en `audit_log`.
 
-**CRUD directo con `supabase.from()` bajo RLS de admin:** agenda, preguntas y opciones (con los límites de columna y los triggers de §8.2), y `voter_groups` (solo `name`, `votes_allowed`, `is_active`; al leer, pedir columnas explícitas: `code_hash` no es legible y `select('*')` falla).
+**CRUD directo con `supabase.from()` bajo RLS de admin:** agenda, `projects` y `project_images` (v0.8.0), preguntas y opciones (con los límites de columna y los triggers de §8.2), y `voter_groups` (solo `name`, `votes_allowed`, `is_active`; al leer, pedir columnas explícitas: `code_hash` no es legible y `select('*')` falla).
 
 **Edge Function `admin-manage-group-code`** (los códigos requieren el pepper, que solo vive en Edge Functions; no se usa Vault):
 
@@ -662,6 +723,12 @@ Las RPCs lanzan `RAISE EXCEPTION '<CÓDIGO>' USING ERRCODE = 'P0001'` (a veces c
 | `INVALID_PREVIOUS_STATUS` | `p_previous_status` distinto de `done` / `pending` | "El punto anterior solo puede pasar a Realizado o Pendiente." |
 | `AGENDA_ITEM_NOT_FOUND` | El punto a activar no existe | "El punto del orden del día ya no existe. Recarga la lista." |
 | `INVALID_PROJECTION_MODE` | `show_voting` nulo | "Modo de proyección no válido." |
+| `FLOOR_QUEUE_CLOSED` | v0.8.0 · la fila no acepta solicitudes | "La fila de palabra está cerrada por el momento." |
+| `ALREADY_IN_QUEUE` | v0.8.0 · el grupo ya tiene un turno activo (DETAIL = posición o `speaking`) | "Tu grupo ya está en la fila de palabra." (el cliente recarga y muestra el turno) |
+| `FLOOR_ALREADY_SPEAKING` | v0.8.0 · cancelar mientras se habla | "Ya tienes la palabra: el moderador cerrará tu turno al terminar." |
+| `NO_ACTIVE_FLOOR_REQUEST` | v0.8.0 · cancelar sin turno en espera | "Tu grupo no tiene un turno en espera." |
+| `FLOOR_REQUEST_NOT_FOUND` / `INVALID_FLOOR_TRANSITION` / `INVALID_FLOOR_ACTION` | v0.8.0 · moderación sobre un turno que cambió | "Ese turno cambió de estado. Recarga la fila." |
+| `TOO_MANY_PROJECT_IMAGES` | v0.8.0 · 7.ª imagen de un proyecto | "Cada proyecto admite como máximo 6 imágenes." |
 | `AGENDA_ACTIVE_CONFLICT` (cliente) | `23505` sobre `agenda_items_single_active_uidx` | "Ya hay otro punto «En curso». Usa «Activar en proyección»…" |
 | `UNAUTHENTICATED` / `MFA_REQUIRED` | Edge Function de admin sin JWT válido / sin aal2 | "Inicia sesión de nuevo." / "Completa la verificación en dos pasos." |
 | `INVALID_ACTION`, `DUPLICATE_NAME_IN_BATCH` | Edge Function de admin: acción desconocida / nombres repetidos en el lote | "Solicitud no válida." / "Hay nombres repetidos en la lista." |
@@ -737,12 +804,16 @@ Garantías finales a nivel de BD, independientes de la lógica: `UNIQUE (questio
 | Votantes (celulares) | **Polling** de `get_results_summary` / `get_voter_context` | 5–10 s con *jitter* aleatorio, solo con la pestaña visible (Page Visibility API), *backoff* ante errores | Cientos de celulares con WebSocket abierto podrían agotar el límite de conexiones Realtime concurrentes del plan gratuito. |
 | `/proyeccion` | **Realtime Broadcast** (tópico público `impulso:public`) + polling de respaldo cada 5 s | Evento por voto | Una sola pantalla; requiere sensación "en vivo". |
 | `/admin` (Control en vivo) | **Realtime Broadcast** (mismo tópico) + `admin_get_live_participation()` para el detalle por grupo | Evento por voto | Pocas conexiones. |
+| `/pedir-la-palabra` (votantes) | **Polling** de `get_floor_queue_state` | 6 s (pausado con la pestaña oculta) + botón «Actualizar ahora» | Igual que el resto de vistas de votante: sin WebSockets. |
+| `/admin/pedir-la-palabra` | **Realtime** (`floor_queue`, `floor_settings`) + polling 3 s | Evento por cambio de la fila | Moderación en vivo. |
+| `/banco-proyectos` | Consulta bajo demanda + caché de 60 s | — | Contenido casi estático: **sin Realtime**. |
 
 - El Broadcast se emite desde la BD con `realtime.send(payload, event, 'impulso:public', false)`:
   - `participation` (trigger `AFTER INSERT` en `ballot_receipts`) → `{ question_id, votes_cast, votes_enabled, groups_voted }`;
   - `question_state` (trigger en cambios de `status`/`results_visible`) → `{ question_id, status, results_visible }`, para que la proyección dispare la revelación y luego pida `get_results_summary`;
   - **v0.7.0** `agenda` (trigger por sentencia en `agenda_items`: crear, editar texto, estado, reordenar, eliminar) → `{ active_item_id }`;
-  - **v0.7.0** `projection_state` (trigger en `projection_settings`) → `{ show_voting, updated_at }`.
+  - **v0.7.0** `projection_state` (trigger en `projection_settings`) → `{ show_voting, updated_at }`;
+  - **v0.8.0** `floor_queue` (trigger por sentencia en `floor_requests`) → `{ waiting_count, speaking_seq }` y `floor_settings` → `{ is_open, updated_at }`. **El payload es solo una pista:** se calcula dentro de cada transacción, así que con solicitudes simultáneas puede llegar desfasado o desordenado (en la prueba de 20 simultáneas el último aviso decía 17). El admin **no** usa esos números: cada aviso solo dispara un re-fetch de `admin_get_floor_queue()`.
 - Un cliente de supabase-js reutiliza **un canal por tópico**: cada página abre una sola suscripción a `impulso:public` y reparte los avisos (p. ej. `/proyeccion` refresca el modo ante `agenda`/`projection_state` y el resumen ante el resto).
 - **Nunca** se emiten conteos por opción. Como el contenido es público, el tópico es público (`private = false`): suscribirse requiere solo la Publishable key. Si en el futuro se emiten datos sensibles, crear un tópico privado con políticas RLS sobre `realtime.messages` restringidas a `is_admin()`.
 - `realtime.send` se ejecuta dentro de un bloque que captura errores: **si Realtime falla, el voto no se revierte**.
@@ -757,7 +828,7 @@ Garantías finales a nivel de BD, independientes de la lógica: `UNIQUE (questio
 
 - RLS **habilitado en todas las tablas**, sin políticas permisivas por defecto (deny-by-default).
 - `anon` **no** tiene `SELECT`/`INSERT`/`UPDATE`/`DELETE` sobre `voter_groups`, `voter_sessions`, `ballot_receipts`, `votes`, `voter_login_attempts`, `admin_users`. Toda interacción pasa por RPCs `SECURITY DEFINER` con `GRANT EXECUTE` explícito; al resto de funciones se les hace `REVOKE EXECUTE ... FROM public, anon`.
-- Lectura pública directa permitida solo en: `agenda_items` y, en Fase 5, `projects WHERE is_published`.
+- Lectura pública directa permitida solo en: `agenda_items` y (v0.8.0) `projects WHERE is_published` + `project_images` de proyectos publicados. Las políticas de `anon` **no** llaman a `is_admin()` (sin `EXECUTE` para `anon`).
 - Funciones `SECURITY DEFINER` siempre con `search_path` fijo y nombres calificados por esquema.
 - Helpers internos en el esquema `app_private` (no expuesto por PostgREST, sin `USAGE` para `anon`/`authenticated`). Los triggers que consultan otras tablas son `SECURITY DEFINER` para funcionar aunque el admin no tenga acceso a `ballot_receipts`.
 - `ALTER DEFAULT PRIVILEGES` revoca de `anon`/`authenticated` (y `EXECUTE` de `PUBLIC`) los privilegios por defecto de Supabase sobre objetos **futuros**: cada tabla o función nueva exige `GRANT` explícito en su migración.
@@ -796,6 +867,7 @@ Garantías finales a nivel de BD, independientes de la lógica: `UNIQUE (questio
 - Bucket `option-images`: **lectura pública**; `INSERT`/`UPDATE`/`DELETE` solo para `is_admin()` mediante políticas en `storage.objects`.
 - Restricciones del bucket: `allowed_mime_types = ['image/webp', 'image/jpeg', 'image/png']` (preferido `image/webp`), `file_size_limit` ≈ **300 KB**.
 - Compresión en cliente antes de subir: `createImageBitmap` + `<canvas>`/`OffscreenCanvas` → `toBlob('image/webp', ~0.8)`, máx. **600×600 px**. Nombres de archivo `{question_id}/{option_id}-{uuid}.webp` (evita colisiones y caché obsoleta).
+- **v0.8.0** Bucket `project-images`: **lectura pública**, escritura solo admin (4 políticas con `is_admin()`), `file_size_limit` **512 KB**, webp/jpeg/png. Par *full* (≤ 1200 px) + *thumb* (≤ 480 px) por imagen en `projects/{project_id}/{uuid}-full|thumb.webp`, `cacheControl 31536000`. Nota: el bucket es público, así que la URL de una foto de un **borrador** es accesible si alguien conoce la ruta (UUID no adivinable); la fila en `project_images` sí está oculta por RLS.
 - Bucket futuro `project-docs` (PDF): lectura pública solo de documentos publicados; escritura admin.
 
 ### 12.7 Frontend
@@ -915,7 +987,7 @@ Para desarrollo local: `supabase/functions/.env` (copiado de `.env.example`, ign
 | **Fase 2 — MVP votantes** ✅ *(implementada 2026-12-18; falta prueba en celulares reales)* | Pantallas 1 a 4 fieles al diseño, Orden del día de solo lectura, sesión en `localStorage` (D9), polling con pausa en segundo plano, mapeo de errores. | Flujo completo probado en celulares Android/iOS de gama baja y en red 3G/4G simulada; bundle inicial objetivo < 200 KB gzip. |
 | **Fase 3 — Admin + Proyección** 🔧 *(implementada 2026-12-18: 51/51 comprobaciones del panel contra la nube; falta prueba manual en navegador y proyector)* | `/admin` desktop-first (agenda, grupos y códigos, preguntas/opciones con WebP, ciclo de vida, revelar resultados, monitoreo en vivo) y `/proyeccion` 16:9 con contador y revelación animada. | Ensayo completo de una sesión de votación de punta a punta con proyector real. |
 | **Fase 4 — Prueba de estrés (obligatoria)** | Script en `scripts/stress/` (k6, Artillery o Node con concurrencia controlada) contra **staging**. | Ver criterios abajo. **Sin Fase 4 aprobada no se usa el sistema en la asamblea.** |
-| **Fase 5 — Módulos futuros** | Pedir la palabra, Banco de proyectos, integración de "Evalua el Efecto WOW". | Según definición de cada módulo. |
+| **Fase 5 — Pedir la palabra y Banco de proyectos (v0.8.0)** | Fila FIFO de intervenciones con moderación; banco de proyectos con listado paginado, búsqueda, detalle con galería y CRUD admin. | pgTAP 39/39 (palabra) + 24/24 (proyectos) y regresión 33/33 + 41/41 + 36/36 en staging; en vivo 20 solicitudes simultáneas (20 `queue_seq` únicos, FIFO exacto, 5 reintentos idempotentes) + 18 proyectos `[PRUEBA]` (paginación 12 + 5, búsqueda sin tildes, Storage full + thumb). Pendiente: «Evalua el Efecto WOW». |
 
 **Escenarios de la prueba de estrés (Fase 4):**
 
@@ -968,5 +1040,6 @@ Para desarrollo local: `supabase/functions/.env` (copiado de `.env.example`, ign
 | 2026-12-18 | 0.3.0 | Fase 2: SPA de votantes (Vite 8, React 19, React Router 7, Tailwind 4, Zod 4, supabase-js 2). D9 resuelta a `localStorage`; voto pendiente persistido para reintentos idempotentes; rutas con carga diferida; tokens en `src/index.css`; assets provisionales en `src/assets/`. | Comisión Regional de Proyectos — Región Antioquia Scout 2026 |
 | 2026-12-18 | 0.4.0 | Fase 3: panel `/admin` desktop-first (login Supabase Auth + verificación `is_admin()`/`admin_users`; control en vivo con `admin_get_live_participation`; preguntas/opciones con foto WebP ≤600 px en `option-images` y borrado de archivos sin uso; grupos y códigos de única vez con CSV en memoria; orden del día) y `/proyeccion` 16:9 (espera / abierta / resultados, Realtime + re-fetch al suscribirse + polling 3 s). Clientes Supabase separados: público sin sesión y admin con `storageKey` `impulso-admin-auth`. Ajustes al contrato: la RPC de monitoreo es `admin_get_live_participation` (no `get_admin_live_stats`); `question_options` no tiene `description`; revelar/ocultar solo en `closed` (archivar fuerza `results_visible=false`); crear grupos queda bloqueado con votación abierta (regenerar sí). | Comisión Regional de Proyectos — Región Antioquia Scout 2026 |
 | 2026-12-18 | 0.5.0 | Fase 4: preparación de Cloudflare Pages (`_redirects`, `_headers`, runbook) y prueba de estrés real en staging (60×2 y 150×2, sin errores). Identidad visual oficial en las pantallas de votantes. `tsdlzsizxqkgkiqeotqc` queda como staging permanente. | Comisión Regional de Proyectos — Región Antioquia Scout 2026 |
+| 2026-12-21 | 0.8.0 | **Fase 5: Pedir la palabra y Banco de proyectos** (migraciones 09–11, solo staging). Fila FIFO por `queue_seq` con idempotencia, un turno activo por grupo y un solo micrófono; moderación con «Dar la palabra» atómico. Banco de proyectos con `search_text` sin tildes (pg_trgm), extracto generado, CHECK de líderes/contactos, máx. 6 imágenes, bucket `project-images`. Migración 11 corrige la política SELECT de `anon` (no puede ejecutar `is_admin()`). Frontend: `/pedir-la-palabra`, `/banco-proyectos`, `/banco-proyectos/:id`, `/admin/pedir-la-palabra`, `/admin/proyectos` en chunks lazy. | Comisión Regional de Proyectos — Región Antioquia Scout 2026 |
 | 2026-12-21 | 0.7.0 | **Control de proyección y Orden del día activo** (migración 08, solo staging): un único punto `in_progress` (índice único + `admin_set_active_agenda_item` atómica), `projection_settings` + `get_projection_state` / `admin_set_projection_mode`, avisos Realtime `agenda` y `projection_state`. `/proyeccion` obedece a «Mostrar votaciones» (Orden del día vs. votaciones); admin con switch, aviso de votación abierta no proyectada y acciones «Activar en proyección» / «Finalizar». Inicio en escritorio sin scroll (tamaños en `vh`), trama continua sin costuras, logo Red de Jóvenes recortado. Evento renombrado a **Asamblea Nacional Rover**. pgTAP 33/33 + 41/41 + 36/36 y prueba Realtime en vivo 27/27 en staging. | Comisión Regional de Proyectos — Región Antioquia Scout 2026 |
 | 2026-12-21 | 0.6.0 | **Elecciones de múltiples ganadores** (migración 07, solo staging): `winners_count`, `is_blank`, RPC `cast_ballot` (papeleta completa con blancos automáticos), `cast_vote` delegado / `USE_CAST_BALLOT`, `selections_cast` en resultados, nuevos códigos de error (§9.3). Frontend: papeleta multi-selección con confirmación, resultados y proyección con escalas papeletas/selecciones y layout de 1–3 columnas, admin con "Cantidad de ganadores por voto" y gestión de "Voto en blanco". pgTAP 33/33 + 41/41 y estrés multi-ganador 47/47 en staging. | Comisión Regional de Proyectos — Región Antioquia Scout 2026 |
