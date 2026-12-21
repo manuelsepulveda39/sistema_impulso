@@ -121,6 +121,15 @@ export const AgendaItemSchema = z.object({
 });
 export type AgendaItem = z.infer<typeof AgendaItemSchema>;
 
+// ---------- get_projection_state() (§7.7) ----------
+export const ProjectionStateSchema = z.object({
+  /** false = /proyeccion muestra el Orden del día; true = muestra las votaciones. */
+  show_voting: z.boolean(),
+  updated_at: z.string().nullable(),
+  active_agenda_item: AgendaItemSchema.nullable(),
+});
+export type ProjectionState = z.infer<typeof ProjectionStateSchema>;
+
 // ---------- Formulario de código (§12.3: 8 caracteres, alfabeto sin ambigüedad) ----------
 export const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 

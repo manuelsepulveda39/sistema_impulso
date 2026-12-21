@@ -2,7 +2,7 @@
   "name": "sistema-impulso",
   "private": true,
   "version": "0.2.0",
-  "description": "Sistema IMPULSO — votaciones en vivo para la Asamblea Nacional de Juventudes Scout",
+  "description": "Sistema IMPULSO — votaciones en vivo para la Asamblea Nacional Rover",
   "type": "module",
   "engines": {
     "node": ">=20.19"

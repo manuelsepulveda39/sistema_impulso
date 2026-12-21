@@ -6,12 +6,24 @@ import { BrandFooter } from './BrandFooter';
  * Estructura de toda vista de votante: contenido + pie dorado diagonal al fondo
  * (flex vertical min-h-dvh + mt-auto en el pie → nunca tapa contenido al hacer scroll).
  */
-export function VoterScreen({ children, wow = false, className }: { children: ReactNode; wow?: boolean; className?: string }) {
+export function VoterScreen({
+  children,
+  wow = false,
+  fitViewport = false,
+  className,
+}: {
+  children: ReactNode;
+  wow?: boolean;
+  /** Escritorio: márgenes verticales en vh para que la vista quepa sin scroll (Inicio). */
+  fitViewport?: boolean;
+  className?: string;
+}) {
   return (
     <div className="flex min-h-dvh flex-col">
       <main
         className={cn(
-          'mx-auto flex w-full max-w-[30rem] flex-1 flex-col gap-6 px-4 pt-[max(env(safe-area-inset-top),1rem)] pb-10 motion-safe:animate-rise lg:max-w-6xl lg:px-8 lg:pt-8 lg:pb-14',
+          'mx-auto flex w-full max-w-[30rem] flex-1 flex-col gap-6 px-4 pt-[max(env(safe-area-inset-top),1rem)] pb-10 motion-safe:animate-rise lg:max-w-6xl lg:px-8',
+          fitViewport ? 'lg:pt-[3vh] lg:pb-[4vh]' : 'lg:pt-8 lg:pb-14',
           className,
         )}
       >

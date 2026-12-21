@@ -6,6 +6,8 @@ interface BrandHeaderProps {
   illustration?: IllustrationKey;
   /** `lg`: Inicio en escritorio (ilustración grande y expresiva). */
   size?: 'md' | 'lg';
+  /** Inicio en escritorio: escala ilustración y banner con la altura del viewport (sin scroll). */
+  fitViewport?: boolean;
   className?: string;
 }
 
@@ -15,7 +17,7 @@ interface BrandHeaderProps {
  * oficial → no se rota de nuevo; solo se le da profundidad con drop-shadow.
  * El banner va por encima (z-10) para que el texto nunca quede tapado.
  */
-export function BrandHeader({ illustration, size = 'md', className }: BrandHeaderProps) {
+export function BrandHeader({ illustration, size = 'md', fitViewport = false, className }: BrandHeaderProps) {
   const art = illustration ? illustrations[illustration] : null;
   const { banner } = brandAssets;
   return (
@@ -30,11 +32,16 @@ export function BrandHeader({ illustration, size = 'md', className }: BrandHeade
           decoding="async"
           className={cn(
             'relative w-auto object-contain',
-            size === 'lg' ? 'h-[clamp(11rem,52vw,15rem)] lg:h-[clamp(17rem,38vh,23rem)]' : 'h-[clamp(9.5rem,44vw,12rem)] lg:h-48',
+            // cn() no fusiona clases: una sola altura lg: por variante.
+            size === 'lg'
+              ? fitViewport
+                ? 'h-[clamp(11rem,52vw,15rem)] lg:h-[clamp(9rem,27vh,22rem)]'
+                : 'h-[clamp(11rem,52vw,15rem)] lg:h-[clamp(17rem,38vh,23rem)]'
+              : 'h-[clamp(9.5rem,44vw,12rem)] lg:h-48',
           )}
         />
       ) : null}
-      <h1 className={cn('relative z-10 w-full', art ? '-mt-[7%] lg:-mt-10' : 'pt-2', size === 'lg' ? 'max-w-[23rem] lg:max-w-[34rem]' : 'max-w-[21rem] lg:max-w-[24rem]')}>
+      <h1 className={cn('relative z-10 w-full', art ? '-mt-[7%] lg:-mt-10' : 'pt-2', size === 'lg' ? (fitViewport ? 'max-w-[23rem] lg:max-w-[min(34rem,56vh)]' : 'max-w-[23rem] lg:max-w-[34rem]') : 'max-w-[21rem] lg:max-w-[24rem]')}>
         <img
           src={banner.src}
           alt={banner.alt}

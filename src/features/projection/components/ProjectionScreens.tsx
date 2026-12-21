@@ -20,7 +20,7 @@ function StageHeader() {
       <p className="rounded-[1cqw] border-b-[0.5cqh] border-impulso-gold-dark bg-impulso-gold px-[1.6cqw] py-[0.8cqh] font-display text-[1.9cqw] leading-none text-impulso-purple-deep uppercase">
         Sistema IMPULSO
       </p>
-      <p className="text-[1.25cqw] font-bold tracking-wide text-white/85 uppercase">Asamblea Nacional de Juventudes Scout</p>
+      <p className="text-[1.25cqw] font-bold tracking-wide text-white/85 uppercase">Asamblea Nacional Rover</p>
     </header>
   );
 }
@@ -28,7 +28,11 @@ function StageHeader() {
 // ---------------------------------------------------------------------
 // 1. En espera
 // ---------------------------------------------------------------------
-export function WaitingScreen({ voteUrl, agendaItem }: { voteUrl: string; agendaItem?: AgendaItem | null }) {
+/**
+ * Identidad + logos. `voteUrl` presente → modo Votaciones (invita a ingresar el código);
+ * sin `voteUrl` → espera limpia del modo Orden del día (no menciona votaciones).
+ */
+export function WaitingScreen({ voteUrl, agendaItem }: { voteUrl?: string; agendaItem?: AgendaItem | null }) {
   const { heroIllustration, logos } = brandAssets;
   return (
     <div className="flex size-full flex-col items-center justify-center gap-[3cqh] px-[6cqw] text-center">
@@ -36,20 +40,58 @@ export function WaitingScreen({ voteUrl, agendaItem }: { voteUrl: string; agenda
       <h1 className="rounded-[1.4cqw] border-b-[0.9cqh] border-impulso-gold-dark bg-impulso-gold px-[3cqw] py-[1.4cqh] font-display text-[6cqw] leading-none text-impulso-purple-deep uppercase">
         Sistema IMPULSO
       </h1>
-      <p className="font-display text-[2.6cqw] uppercase text-shadow-soft">Asamblea Nacional de Juventudes Scout</p>
+      <p className="font-display text-[2.6cqw] uppercase text-shadow-soft">Asamblea Nacional Rover</p>
       {agendaItem ? (
         <p className="max-w-[80cqw] rounded-[1cqw] bg-black/35 px-[2.4cqw] py-[1.4cqh] text-[2.2cqw] leading-snug font-bold">
           <span className="mr-[1cqw] rounded-full bg-impulso-orange px-[1cqw] py-[0.3cqh] text-[1.4cqw] font-extrabold uppercase">En curso</span>
           {agendaItem.title}
         </p>
       ) : null}
-      <p className="text-[1.9cqw] font-semibold text-white/85">
-        Esperando la próxima votación · ingresa en <span className="font-extrabold text-impulso-gold">{voteUrl}</span>
-      </p>
+      {voteUrl ? (
+        <p className="text-[1.9cqw] font-semibold text-white/85">
+          Esperando la próxima votación · ingresa en <span className="font-extrabold text-impulso-gold">{voteUrl}</span>
+        </p>
+      ) : null}
       <div className="mt-[1cqh] flex items-center gap-[3cqw] rounded-[1.4cqw] border-[0.15cqw] border-white/90 px-[3cqw] py-[1.6cqh]">
         <img src={logos.scoutsColombia.src} alt={logos.scoutsColombia.alt} className="h-[9cqh] w-auto" />
         <img src={logos.redJovenes.src} alt={logos.redJovenes.alt} className="h-[9cqh] w-auto" />
         <img src={logos.antioquiaScout.src} alt={logos.antioquiaScout.alt} className="h-[9cqh] w-auto" />
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------
+// Orden del día (show_voting = false): punto activo en tipografía gigante.
+// NUNCA muestra preguntas, contadores ni resultados.
+// ---------------------------------------------------------------------
+export function AgendaScreen({ item }: { item: AgendaItem }) {
+  const { logos } = brandAssets;
+  return (
+    <div className="flex size-full flex-col">
+      <StageHeader />
+      <div className="flex min-h-0 flex-1 flex-col justify-center gap-[3cqh] px-[6cqw]">
+        <div className="flex flex-wrap items-center gap-[1.4cqw]">
+          <p className="font-display text-[2.2cqw] tracking-wide text-impulso-gold uppercase text-shadow-soft">Orden del día</p>
+          <p className="flex items-center gap-[0.9cqw] rounded-full bg-impulso-orange px-[1.8cqw] py-[0.9cqh] text-[1.8cqw] font-extrabold uppercase text-shadow-soft">
+            <span className="size-[1cqw] animate-pulse rounded-full bg-white" aria-hidden="true" />
+            En curso
+          </p>
+          {item.start_label ? (
+            <p className="rounded-full border-[0.2cqw] border-white/80 px-[1.6cqw] py-[0.8cqh] text-[1.8cqw] font-extrabold">{item.start_label}</p>
+          ) : null}
+        </div>
+        <h1 className="line-clamp-3 text-[5.4cqw] leading-[1.08] font-extrabold text-balance break-words text-shadow-soft">{item.title}</h1>
+        {item.description ? (
+          <p className="line-clamp-4 max-w-[80cqw] rounded-[1.2cqw] border-[0.15cqw] border-white/40 bg-impulso-purple-dark/80 px-[2.2cqw] py-[2cqh] text-[2.3cqw] leading-snug font-semibold whitespace-pre-line text-white/95">
+            {item.description}
+          </p>
+        ) : null}
+      </div>
+      <div className="flex items-center justify-center gap-[3cqw] pb-[3cqh]">
+        <img src={logos.scoutsColombia.src} alt={logos.scoutsColombia.alt} className="h-[7cqh] w-auto" />
+        <img src={logos.redJovenes.src} alt={logos.redJovenes.alt} className="h-[6cqh] w-auto" />
+        <img src={logos.antioquiaScout.src} alt={logos.antioquiaScout.alt} className="h-[7cqh] w-auto" />
       </div>
     </div>
   );

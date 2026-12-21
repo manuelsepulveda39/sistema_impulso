@@ -1,4 +1,4 @@
-# Runbook · Sistema IMPULSO en la Asamblea Nacional de Juventudes Scout
+# Runbook · Sistema IMPULSO en la Asamblea Nacional Rover
 
 Guía operativa para el equipo de la mesa técnica. Complementa [`ARCHITECTURE.md` §14.3](../ARCHITECTURE.md) y el [`README.md`](../README.md).
 
@@ -35,11 +35,15 @@ Guía operativa para el equipo de la mesa técnica. Complementa [`ARCHITECTURE.m
 - [ ] Confirmar en `/admin` que **no** hay otra votación abierta y que la pregunta correcta está en borrador con sus opciones.
 - [ ] Anunciar a la sala: entrar a la dirección publicada → **Votaciones** → ingresar el código del sobre.
 
+### Entre votaciones (Orden del día en el video beam)
+- Con **«Mostrar votaciones» apagado**, `/proyeccion` muestra el punto **«En curso»** del Orden del día.
+- `/admin` → **Orden del día** → **«Activar en proyección»** en el punto que empieza (el anterior pasa a *Realizado* o *Pendiente*, a elección). Al terminar, **«Finalizar»**. Solo puede haber un punto en curso.
+
 ### Durante la votación
-1. `/admin` → Preguntas → **Abrir votación** (los cupos de grupos quedan congelados mientras esté abierta).
+1. `/admin` → Preguntas → **Abrir votación** (los cupos de grupos quedan congelados mientras esté abierta) → Control en vivo → encender **«Mostrar votaciones»** (si se olvida, aparece un aviso amarillo con botón rápido).
 2. Seguir la participación «X de Y» y la tabla por delegación (filtro «Solo pendientes»).
 3. Delegación con problemas de código → **Grupos y códigos → Regenerar código** (funciona con la votación abierta; el código anterior deja de servir). Entregar el nuevo en persona.
-4. **Cerrar votación** cuando corresponda → revisar «Ver resultados» → interruptor **Resultados públicos** para revelar en `/proyeccion` y `/resultados`.
+4. **Cerrar votación** cuando corresponda → revisar «Ver resultados» → interruptor **Resultados públicos** para revelar en `/proyeccion` y `/resultados`. Al terminar de mostrar resultados, apagar **«Mostrar votaciones»** para volver al Orden del día.
 5. Si una pregunta salió mal **con votos**: cerrarla, **archivarla** (con motivo) y crear una nueva. Los votos nunca se editan ni se borran.
 
 ## 3. Plan B ante fallos

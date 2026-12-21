@@ -1,6 +1,6 @@
 # Sistema IMPULSO
 
-**Plataforma web de votaciones en vivo para la Asamblea Nacional de Juventudes Scout**
+**Plataforma web de votaciones en vivo para la Asamblea Nacional Rover**
 Scouts de Colombia · Red de Jóvenes - Scouts de Colombia
 
 Sistema IMPULSO permite que rovers y futuros nómadas voten en tiempo real durante la asamblea nacional usando un código por grupo/delegación. También permite consultar resultados de votaciones cerradas, revisar el orden del día y, en fases futuras, pedir la palabra y consultar el banco de proyectos.
@@ -28,6 +28,7 @@ Sistema IMPULSO permite que rovers y futuros nómadas voten en tiempo real duran
 
 - **Votaciones en vivo con multi-voto:** cada grupo tiene un cupo (`votes_allowed`) y vota **una opción a la vez** hasta agotarlo, con comprobante por cada voto ("Voto 1 de 2 registrado").
 - **Elecciones de múltiples ganadores (v0.6.0):** cada pregunta define `winners_count` (X). Cada voto del cupo es **una papeleta** donde se marcan hasta X candidatos distintos; lo no usado se suma automáticamente a la opción **"Voto en blanco"** (`is_blank`). Se envía con la RPC `cast_ballot`, con confirmación previa en pantalla. Ver [ARCHITECTURE.md §7.3.1](ARCHITECTURE.md#731-elecciones-de-múltiples-ganadores-v060).
+- **Control de la proyección (v0.7.0):** el switch **«Mostrar votaciones»** del admin decide si `/proyeccion` muestra el **Orden del día** (punto «En curso» en grande) o las **votaciones**. Solo puede haber **un punto «En curso»**; se cambia con «Activar en proyección» (atómico). Ver [ARCHITECTURE.md §7.6](ARCHITECTURE.md#76-proyección-proyeccion).
 - **Ingreso sin cuentas:** los votantes usan un código único entregado personalmente a su delegación.
 - **Resultados protegidos en servidor:** mientras una votación está abierta solo se ve la participación ("38 de 55 votos emitidos"); los conteos por opción se revelan únicamente al cerrar y publicar.
 - **Orden del día** de consulta pública.
@@ -166,17 +167,18 @@ npm run dev                    # http://localhost:5173  (también expuesto en la
 3. Flujo típico de una votación:
    - **Grupos y códigos** → «Crear grupos» (uno o muchos, pegando una lista). Los códigos `XXXX-XXXX` se muestran **una sola vez**: cópialos o descarga el CSV antes de cerrar la ventana. Si alguien pierde su código: «Regenerar código» (funciona incluso con una votación abierta).
    - **Preguntas y opciones** → «Nueva pregunta», agrega ≥ 2 opciones (foto opcional: se convierte a WebP ≤ 600×600 en el navegador) → «Abrir votación».
-   - **Control en vivo** → participación «X de Y» y tabla por delegación → «Cerrar votación» → interruptor «Resultados públicos» para revelar.
+   - **Control en vivo** → enciende **«Mostrar votaciones»** para que el video beam pase del Orden del día a la votación (si hay una votación abierta y el switch está apagado, aparece un aviso con botón rápido) → participación «X de Y» y tabla por delegación → «Cerrar votación» → interruptor «Resultados públicos» para revelar → apaga «Mostrar votaciones» para volver al Orden del día.
    - Si hubo un error en una pregunta con votos: ciérrala, **archívala** y crea una nueva (los votos nunca se editan ni se borran).
-4. **Orden del día** → CRUD, subir/bajar y estado (Pendiente, En curso, Realizado, Aplazado).
+4. **Orden del día** → CRUD, subir/bajar y estado (Pendiente, En curso, Realizado, Aplazado). **«Activar en proyección»** pone un punto «En curso» (si ya había otro, eliges si pasa a *Realizado* o *Pendiente*); el punto activo lleva el badge «ACTIVO EN PROYECCIÓN» y el botón **«Finalizar»**. Solo un punto puede estar en curso (lo garantiza la base de datos). El switch «Mostrar votaciones» también está aquí como acceso rápido.
 
 > La sesión del admin vive en su propia clave (`impulso-admin-auth`) y **nunca** viaja en las llamadas de `/votar` ni `/proyeccion` (cliente público sin sesión). Aun así, para ensayar como votante en el mismo computador es más claro usar una **ventana de incógnito**.
 
 ### Usar la proyección `/proyeccion`
 
 - Ábrela en el computador conectado al video beam (no requiere login) y pulsa **F** o el botón de pantalla completa (los controles aparecen al mover el mouse).
-- Muestra automáticamente: **En espera** → **Votación abierta** (contador gigante «X de Y han votado», sin conteos por opción) → **Resultados** cuando se publican (revelación animada).
-- **←/→** recorren los resultados publicados; **L** vuelve a la vista en vivo. El punto inferior derecho indica «En vivo» (Realtime) o «Respaldo» (consulta cada 3 s).
+- Con **«Mostrar votaciones» apagado** (valor inicial) muestra el **Orden del día**: el punto «En curso» en tipografía gigante, o una espera limpia si no hay ninguno. En este modo **no** muestra preguntas, contadores ni resultados.
+- Con **«Mostrar votaciones» encendido** muestra automáticamente: **En espera** → **Votación abierta** (contador gigante «X de Y han votado», sin conteos por opción) → **Resultados** cuando se publican (revelación animada).
+- **←/→** recorren los resultados publicados (modo Votaciones); **L** vuelve a la vista en vivo. El punto inferior derecho indica «En vivo» (Realtime) o «Respaldo» (consulta cada 3 s).
 
 > ⏰ **Abre `/admin` (Control en vivo) y `/proyeccion` al menos 5 minutos antes de cada votación.** La primera conexión del día a Realtime arranca en frío y puede perder los primeros avisos; ambas vistas recargan el estado completo al conectarse y mantienen consulta de respaldo cada 3 s.
 
@@ -223,17 +225,22 @@ Operación el día del evento: **[`docs/RUNBOOK_ASAMBLEA.md`](./docs/RUNBOOK_ASA
 
 Se ejecuta **solo contra el proyecto de staging** (mismo esquema: migraciones + Edge Functions), nunca contra producción.
 
-### Migración pendiente en producción: `20261221120000_multi_winner_ballots.sql` (v0.6.0)
+### Migración pendiente en producción (v0.7.0)
 
-Aplicada y probada **solo en staging** (pgTAP 33/33 + 41/41, estrés multi-ganador 47/47 y regresión 25/25). Para producción, **solo con aprobación de la comisión** y sin ninguna votación abierta:
+| Migración | Versión | Estado |
+|---|---|---|
+| `20261221120000_multi_winner_ballots.sql` | 0.6.0 · elecciones de múltiples ganadores (`cast_ballot`) | ✅ Aplicada en producción y staging (pgTAP 33/33 + 41/41, estrés multi-ganador 47/47, regresión 25/25) |
+| `20261222120000_projection_agenda_control.sql` | 0.7.0 · punto activo único + «Mostrar votaciones» (`projection_settings`) | ⏳ **Solo staging** (pgTAP 36/36, Realtime en vivo 27/27) |
+
+Para producción (servidores de Scouts de Antioquia / `sistema_impulso`), **solo con aprobación de la comisión** y sin ninguna votación abierta:
 
 ```bash
 cat supabase/.temp/project-ref               # debe ser el ref de producción (sistema_impulso)
-npx supabase db push --remote --dry-run      # debe listar SOLO 20261221120000_multi_winner_ballots.sql
+npx supabase db push --remote --dry-run      # debe listar SOLO 20261222120000_projection_agenda_control.sql
 npx supabase db push --remote                # aplica la migración al proyecto vinculado (producción)
 ```
 
-Después: `npm run gen:types` (los tipos ya están generados desde staging y deben salir idénticos) y desplegar el frontend (Cloudflare Pages) **en la misma ventana**: el frontend nuevo usa `cast_ballot`, que no existe antes de la migración. Las Edge Functions no cambian.
+Después: `npm run gen:types` (los tipos ya están generados desde staging y deben salir idénticos) y desplegar el frontend (Cloudflare Pages) **en la misma ventana**: el frontend nuevo usa `get_projection_state` (y `/admin` las RPCs de proyección), que no existen antes de la migración. Las Edge Functions no cambian. Tras aplicar, `/proyeccion` arranca en **Orden del día** (`show_voting = false`): enciende «Mostrar votaciones» desde `/admin` antes de la primera votación.
 
 ### Entorno permanente de staging
 
@@ -322,6 +329,6 @@ Hay decisiones abiertas que la comisión debe confirmar (voto secreto vs. nomina
 ## Créditos
 
 Desarrollado por la **Comisión Regional de Proyectos de la Región Antioquia Scout 2026**
-para la **Asamblea Nacional de Juventudes Scout** — **Scouts de Colombia** y **Red de Jóvenes - Scouts de Colombia**.
+para la **Asamblea Nacional Rover** — **Scouts de Colombia** y **Red de Jóvenes - Scouts de Colombia**.
 
 Los logos, nombres e identidad visual de Scouts de Colombia, la Red de Jóvenes y la Región Antioquia Scout pertenecen a sus respectivas instituciones y se usan exclusivamente para este evento.

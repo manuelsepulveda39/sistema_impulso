@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeftIcon, ChevronRightIcon, FullscreenIcon, LiveIcon } from '@/components/ui/Icons';
 import { cn } from '@/lib/cn';
-import { useLiveChannel, type LiveStatus } from '@/lib/hooks/useLiveChannel';
+import { useLiveChannel, type LiveEvent, type LiveStatus } from '@/lib/hooks/useLiveChannel';
 import { usePolling } from '@/lib/hooks/usePolling';
-import { getAgenda, getResultsSummary } from '@/lib/rpc';
+import { getProjectionState, getResultsSummary } from '@/lib/rpc';
 import { supabase } from '@/lib/supabase';
 import type { ResultQuestion } from '@/lib/validation/schemas';
-import { OpenVoteScreen, ResultsScreen, WaitingScreen } from '../components/ProjectionScreens';
+import { AgendaScreen, OpenVoteScreen, ResultsScreen, WaitingScreen } from '../components/ProjectionScreens';
 import { ProjectionLayout } from '../layout/ProjectionLayout';
 
 const fetchSummary = () => getResultsSummary();
@@ -14,17 +14,34 @@ const fetchSummary = () => getResultsSummary();
 /** 'auto' = votación abierta si existe; si no, pantalla de espera. Otro valor = id de un resultado revelado. */
 type Slide = 'auto' | string;
 
+/** Avisos que cambian el modo o el punto activo (el resto son de votaciones). */
+const PROJECTION_EVENTS = new Set(['projection_state', 'agenda']);
+
 /**
  * /proyeccion — solo lectura, sin login (cliente público, sin sesión de Auth).
- * Datos: get_results_summary() (el servidor nunca envía conteos sin publicar) +
- * Realtime con re-fetch al quedar SUBSCRIBED + polling de respaldo cada 3 s.
+ * Datos: get_projection_state() (modo + punto activo) y get_results_summary() (el servidor
+ * nunca envía conteos sin publicar) + Realtime con re-fetch al quedar SUBSCRIBED + polling
+ * de respaldo cada 3 s (ambos pausados con la pestaña oculta).
+ *
+ * show_voting = false → Orden del día (punto activo o espera limpia), SIN datos de votación.
+ * show_voting = true  → votación abierta / resultados revelados / espera (comportamiento previo).
  */
 export function ProjectionPage() {
   const { data, refresh } = usePolling(fetchSummary, { intervalMs: 3_000 });
-  // D13: sin votación activa se muestra el punto del orden del día «En curso».
-  const agenda = usePolling(getAgenda, { intervalMs: 30_000 });
-  const onSignal = useCallback(() => void refresh(), [refresh]);
+  const projection = usePolling(getProjectionState, { intervalMs: 3_000 });
+  const refreshProjection = projection.refresh;
+  const onSignal = useCallback(
+    (reason: 'subscribed' | LiveEvent) => {
+      if (reason === 'subscribed' || PROJECTION_EVENTS.has(reason.event)) void refreshProjection();
+      if (reason === 'subscribed' || !PROJECTION_EVENTS.has(reason.event)) void refresh();
+    },
+    [refresh, refreshProjection],
+  );
   const liveStatus = useLiveChannel(supabase, { onSignal });
+  // Hasta conocer el modo (primera carga) se trata como Orden del día: nunca se
+  // muestra una votación que el operador no haya decidido proyectar.
+  const showVoting = projection.data?.show_voting ?? false;
+  const activeItem = projection.data?.active_agenda_item ?? null;
 
   const [slide, setSlide] = useState<Slide>('auto');
   const questions = useMemo(() => data ?? [], [data]);
@@ -53,25 +70,36 @@ export function ProjectionPage() {
 
   const voteUrl = `${window.location.host}/votar`;
   let screen;
-  if (selected) screen = <ResultsScreen key={selected.id} question={selected} />;
-  else if (open) screen = <OpenVoteScreen question={open} voteUrl={voteUrl} />;
-  else screen = <WaitingScreen voteUrl={voteUrl} agendaItem={agenda.data?.find((i) => i.status === 'in_progress') ?? null} />;
+  let screenKey: string;
+  if (!showVoting) {
+    screen = activeItem ? <AgendaScreen item={activeItem} /> : <WaitingScreen />;
+    screenKey = `agenda-${activeItem?.id ?? 'none'}`;
+  } else if (selected) {
+    screen = <ResultsScreen key={selected.id} question={selected} />;
+    screenKey = selected.id;
+  } else if (open) {
+    screen = <OpenVoteScreen question={open} voteUrl={voteUrl} />;
+    screenKey = `open-${open.id}`;
+  } else {
+    screen = <WaitingScreen voteUrl={voteUrl} agendaItem={activeItem} />;
+    screenKey = 'waiting';
+  }
 
   return (
     <ProjectionLayout
       overlay={
         <Controls
           status={liveStatus}
-          canStep={order.length > 1}
-          position={`${order.indexOf(current) + 1} / ${order.length}`}
-          label={selected ? 'Resultado' : open ? 'Votación en vivo' : 'En espera'}
+          canStep={showVoting && order.length > 1}
+          position={showVoting ? `${order.indexOf(current) + 1} / ${order.length}` : ''}
+          label={!showVoting ? 'Orden del día' : selected ? 'Resultado' : open ? 'Votación en vivo' : 'En espera'}
           onPrev={() => step(-1)}
           onNext={() => step(1)}
           onLive={() => setSlide('auto')}
         />
       }
     >
-      <div key={selected?.id ?? (open ? `open-${open.id}` : 'waiting')} className="size-full animate-[impulso-fade_600ms_ease-out]">
+      <div key={screenKey} className="size-full animate-[impulso-fade_600ms_ease-out]">
         {screen}
       </div>
     </ProjectionLayout>
@@ -179,7 +207,8 @@ function Controls({
         )}
       >
         <span className="px-2 font-semibold">
-          {label} · {position}
+          {label}
+          {position ? ` · ${position}` : ''}
         </span>
         <button type="button" className={btn} onClick={onPrev} disabled={!canStep} aria-label="Anterior (←)" title="Anterior (←)">
           <ChevronLeftIcon />

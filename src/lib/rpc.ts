@@ -10,11 +10,13 @@ import {
   AgendaItemSchema,
   CastVoteResultSchema,
   EdgeErrorSchema,
+  ProjectionStateSchema,
   ResultsSummarySchema,
   VoterContextSchema,
   VoterLoginSuccessSchema,
   type AgendaItem,
   type CastVoteResult,
+  type ProjectionState,
   type ResultQuestion,
   type VoterContext,
 } from './validation/schemas';
@@ -127,6 +129,13 @@ export async function getResultsSummary(questionId?: string): Promise<ResultQues
     .abortSignal(AbortSignal.timeout(REQUEST_TIMEOUT_MS));
   if (error) throw fromPostgrestError(error, status);
   return parseOrThrow(ResultsSummarySchema, data);
+}
+
+/** Modo de /proyeccion + punto activo del orden del día (público, sin datos de votos). */
+export async function getProjectionState(): Promise<ProjectionState> {
+  const { data, error, status } = await supabase.rpc('get_projection_state').abortSignal(AbortSignal.timeout(REQUEST_TIMEOUT_MS));
+  if (error) throw fromPostgrestError(error, status);
+  return parseOrThrow(ProjectionStateSchema, data);
 }
 
 export async function getAgenda(): Promise<AgendaItem[]> {

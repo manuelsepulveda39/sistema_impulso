@@ -153,6 +153,25 @@ export type Database = {
           },
         ]
       }
+      projection_settings: {
+        Row: {
+          id: number
+          show_voting: boolean
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          id?: number
+          show_voting?: boolean
+          updated_at?: string
+        }
+        Update: {
+          id?: number
+          show_voting?: boolean
+          updated_at?: string
+        }
+        Relationships: []
+      }
       question_options: {
         Row: {
           created_at: string
@@ -408,6 +427,14 @@ export type Database = {
         Args: { p_group_id: string }
         Returns: number
       }
+      admin_set_active_agenda_item: {
+        Args: { p_item_id: string; p_previous_status?: string }
+        Returns: Json
+      }
+      admin_set_projection_mode: {
+        Args: { p_show_voting: boolean }
+        Returns: Json
+      }
       admin_set_results_visible: {
         Args: { p_question_id: string; p_visible: boolean }
         Returns: Json
@@ -430,6 +457,7 @@ export type Database = {
         }
         Returns: Json
       }
+      get_projection_state: { Args: Record<PropertyKey, never>; Returns: Json }
       get_results_summary: { Args: { p_question_id?: string }; Returns: Json }
       get_voter_context: { Args: { p_session_token: string }; Returns: Json }
       is_admin: { Args: Record<PropertyKey, never>; Returns: boolean }

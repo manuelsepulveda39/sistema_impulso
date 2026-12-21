@@ -75,11 +75,13 @@
 }
 
 @layer utilities {
-  /* Trama oficial de símbolos Scout (mosaico WebP 390×342 css px, ya tenue). */
+  /* Trama oficial de símbolos Scout: mosaico CONTINUO 1200 px pintado a 600 css px
+     (scripts/build-seamless-pattern.mjs). Sin costuras ni bandas vacías al repetirse. */
   .bg-scout-pattern {
     background-color: var(--color-impulso-purple);
     background-image: var(--scout-pattern-url);
-    background-size: 390px 342px;
+    background-size: 600px 600px;
+    background-position: center top;
     background-repeat: repeat;
   }
   /* Legibilidad de letra pequeña blanca sobre dorado / oliva / lima (ver decisión arriba). */

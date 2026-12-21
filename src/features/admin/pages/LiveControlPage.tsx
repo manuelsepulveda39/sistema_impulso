@@ -13,6 +13,8 @@ import type { LiveQuestion, QuestionRow } from '../api/schemas';
 import { AdminPageHeader, Notice, Panel, Pill, Switch, WinnersBadge } from '../components/AdminUi';
 import { tableClasses as t } from '../components/tableClasses';
 import { LiveStatusPill } from '../components/LiveStatusPill';
+import { ProjectionModeCard } from '../components/ProjectionModeCard';
+import { useProjectionMode } from '../hooks/useProjectionMode';
 import { QuestionResultsModal } from '../components/QuestionResultsModal';
 import { useQuestionLifecycle } from '../components/useQuestionLifecycle';
 
@@ -26,11 +28,14 @@ export function LiveControlPage() {
   const questions = usePolling(api.listQuestions, { intervalMs: 5_000 });
   const { refresh: refreshLive } = live;
   const { refresh: refreshQuestions } = questions;
+  const projection = useProjectionMode();
+  const { refresh: refreshProjection } = projection;
 
   const refreshAll = useCallback(() => {
     void refreshLive();
     void refreshQuestions();
-  }, [refreshLive, refreshQuestions]);
+    void refreshProjection();
+  }, [refreshLive, refreshQuestions, refreshProjection]);
 
   // Re-fetch completo al quedar SUBSCRIBED (arranque en frío, §11) y ante cada aviso.
   const liveStatus = useLiveChannel(supabaseAdmin, { onSignal: refreshAll });
@@ -69,6 +74,18 @@ export function LiveControlPage() {
           </>
         }
       />
+
+      <ProjectionModeCard control={projection} />
+
+      {/* Aviso inteligente (no bloqueante): votación abierta pero la proyección muestra la agenda. */}
+      {openQuestion && projection.showVoting === false ? (
+        <div role="note" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-400 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-900">
+          <span>Hay una votación abierta, pero la proyección muestra el Orden del día.</span>
+          <Button variant="gold" size="sm" loading={projection.pending} onClick={() => void projection.setShowVoting(true)}>
+            Mostrar votaciones
+          </Button>
+        </div>
+      ) : null}
 
       {live.error && !live.data ? <Notice tone="error">{errorMessage(live.error)}</Notice> : null}
       {live.loading ? <Spinner label="Cargando participación…" className="text-impulso-purple" /> : null}

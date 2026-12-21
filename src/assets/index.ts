@@ -6,7 +6,7 @@
  * que se conservan en las mismas carpetas pero no entran al bundle).
  * Ningún componente importa archivos de esta carpeta directamente.
  */
-import patternTile from './bg/bg-trama-scout.webp';
+import patternTile from './bg/bg-trama-scout-seamless.webp';
 import scoutsMapa from './illustrations/scouts-mapa.webp';
 import scoutsVotando from './illustrations/scouts-votando.webp';
 import scoutsResultados from './illustrations/scouts-resultados.webp';
@@ -38,7 +38,7 @@ export const illustrations = {
 export type IllustrationKey = keyof typeof illustrations;
 
 export const brandAssets = {
-  /** Mosaico de la trama Scout (390×342 css px, decorativo). */
+  /** Mosaico CONTINUO de la trama Scout (1200 px → 600 css px, decorativo). */
   scoutPattern: patternTile,
   /** Banner dorado "Sistema IMPULSO": ya viene inclinado y con la mano (no rotar). */
   banner: img(bannerImpulso, 'Sistema IMPULSO', 960, 358),
@@ -46,7 +46,7 @@ export const brandAssets = {
   heroIllustration: illustrations.mapa,
   logos: {
     scoutsColombia: img(logoScoutsColombia, 'Scouts de Colombia', 640, 290),
-    redJovenes: img(logoRedJovenes, 'Red de Jóvenes - Scouts de Colombia', 520, 261),
+    redJovenes: img(logoRedJovenes, 'Red de Jóvenes - Scouts de Colombia', 520, 198),
     antioquiaScout: img(logoAntioquiaScout, 'Antioquia Scout', 520, 211),
   },
   icons: {

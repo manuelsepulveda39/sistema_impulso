@@ -42,6 +42,9 @@ const SERVER_CODES = [
   'DUPLICATE_NAME_IN_BATCH',
   'CODE_COLLISION',
   'IMMUTABLE_RECORD',
+  'INVALID_PREVIOUS_STATUS',
+  'AGENDA_ITEM_NOT_FOUND',
+  'INVALID_PROJECTION_MODE',
 ] as const;
 
 /** Códigos generados en el cliente (red, validación, errores estándar de PostgreSQL/Auth/Storage). */
@@ -55,7 +58,9 @@ type ClientCode =
   | 'NOT_FOUND'
   | 'INVALID_CREDENTIALS'
   | 'UPLOAD_FAILED'
-  | 'IMAGE_UNSUPPORTED';
+  | 'IMAGE_UNSUPPORTED'
+  /** 23505 sobre agenda_items_single_active_uidx: ya hay otro punto «En curso». */
+  | 'AGENDA_ACTIVE_CONFLICT';
 
 export type AppErrorCode = (typeof SERVER_CODES)[number] | ClientCode;
 
@@ -100,6 +105,9 @@ export function fromPostgrestError(error: PostgrestError, status: number): AppEr
     case 'P0001':
       return new AppError(toAppErrorCode(error.message), { cause: error });
     case '23505': // unique_violation (p. ej. nombre de grupo repetido)
+      if (/agenda_items_single_active_uidx/.test(`${error.message} ${error.details ?? ''}`)) {
+        return new AppError('AGENDA_ACTIVE_CONFLICT', { cause: error });
+      }
       return new AppError('DUPLICATE', { cause: error });
     case '23503': // foreign_key_violation (p. ej. borrar un grupo que ya votó)
       return new AppError('IN_USE', { cause: error });
@@ -158,6 +166,11 @@ const MESSAGES: Partial<Record<AppErrorCode, string>> = {
   DUPLICATE_NAME_IN_BATCH: 'Hay nombres repetidos en la lista.',
   CODE_COLLISION: 'No se pudo generar un código único. Inténtalo de nuevo.',
   IMMUTABLE_RECORD: 'Los votos y comprobantes no se pueden modificar ni eliminar.',
+  AGENDA_ACTIVE_CONFLICT:
+    'Ya hay otro punto «En curso». Usa «Activar en proyección» para cambiar de punto (el anterior pasa a Realizado o Pendiente).',
+  AGENDA_ITEM_NOT_FOUND: 'El punto del orden del día ya no existe. Recarga la lista.',
+  INVALID_PREVIOUS_STATUS: 'El punto anterior solo puede pasar a Realizado o Pendiente.',
+  INVALID_PROJECTION_MODE: 'Modo de proyección no válido.',
   IN_USE: 'No se puede eliminar: tiene votos asociados. Desactívalo en su lugar.',
   NOT_FOUND: 'El registro no existe o no tienes permiso para verlo.',
   UPLOAD_FAILED: 'No se pudo subir la imagen. Inténtalo de nuevo.',

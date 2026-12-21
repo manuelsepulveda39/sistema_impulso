@@ -8,6 +8,7 @@ import { env } from '@/lib/env';
 import { AppError, fromPostgrestError, toAppErrorCode } from '@/lib/errors';
 import { OPTION_IMAGES_BUCKET } from '@/lib/storage';
 import { parseOrThrow, REQUEST_TIMEOUT_MS } from '@/lib/rpc';
+import { ProjectionStateSchema, type ProjectionState } from '@/lib/validation/schemas';
 import { supabaseAdmin as db } from '@/lib/supabaseAdmin';
 import { newRequestId } from '@/lib/uuid';
 import type { CompressedImage } from '@/lib/imageCompression';
@@ -318,3 +319,27 @@ export async function deleteAgendaItem(id: string): Promise<void> {
 }
 
 export const reorderAgenda = (ids: string[]) => adminRpc(z.unknown(), 'admin_reorder_agenda', { p_ids: ids });
+
+/** Estado al que pasa el punto que deja de estar «En curso». */
+export type PreviousAgendaStatus = 'done' | 'pending';
+
+/**
+ * Cambio ATÓMICO de punto activo (§7.7): el anterior pasa a `previousStatus` y `itemId`
+ * queda «En curso». `itemId = null` solo desactiva el punto actual.
+ */
+export const setActiveAgendaItem = (itemId: string | null, previousStatus: PreviousAgendaStatus = 'done') =>
+  adminRpc(
+    z.object({ active_item_id: z.uuid().nullable(), previous_item_id: z.uuid().nullable() }),
+    'admin_set_active_agenda_item',
+    { p_item_id: itemId, p_previous_status: previousStatus },
+  );
+
+// =====================================================================
+// Proyección (projection_settings vía RPC)
+// =====================================================================
+export async function getProjectionState(): Promise<ProjectionState> {
+  return unwrap(ProjectionStateSchema, await db.rpc('get_projection_state').abortSignal(timeout()));
+}
+
+export const setProjectionMode = (showVoting: boolean) =>
+  adminRpc(z.object({ show_voting: z.boolean(), updated_at: z.string() }), 'admin_set_projection_mode', { p_show_voting: showVoting });

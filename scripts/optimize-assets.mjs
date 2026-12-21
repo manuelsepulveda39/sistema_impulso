@@ -9,7 +9,8 @@
 //
 // Uso (sharp NO es dependencia del proyecto; se instala sin tocar package.json):
 //   npm install --no-save sharp
-//   node scripts/optimize-assets.mjs
+//   node scripts/optimize-assets.mjs                      (todos)
+//   node scripts/optimize-assets.mjs logos/logo-red-jovenes.svg   (solo los indicados)
 // =====================================================================
 import { readFileSync, statSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -39,13 +40,14 @@ const JOBS = [
     svg: (s) => s.replace(/<path fill="#ffffff" d="M 0 0\.140625 L 208\.503906 0\.140625 L 208\.503906 77\.859375 L 0 77\.859375 Z M 0 0\.140625 "[^>]*\/>/, ''),
   },
   { src: 'logos/logo-scouts-colombia.svg', width: 640, quality: 88 },
-  { src: 'logos/logo-red-jovenes.svg', width: 520, quality: 88 },
+  // trim: el lienzo original trae ~40 % de margen transparente → el logo se veía diminuto.
+  { src: 'logos/logo-red-jovenes.svg', width: 520, quality: 88, trim: true },
   { src: 'logos/logo-antioquia-scout.svg', width: 520, quality: 88 },
   { src: 'icons/icon-votar.svg', width: 224, quality: 86 },
   { src: 'icons/icon-agenda.svg', width: 224, quality: 86 },
   { src: 'icons/icon-palabra.svg', width: 224, quality: 86 },
   { src: 'icons/icon-proyectos.svg', width: 224, quality: 86 },
-  // Trama: mosaico de 390×342 css px → 2× para pantallas retina.
+  // Trama ORIGINAL (maestro de scripts/build-seamless-pattern.mjs, que genera la versión continua).
   { src: 'bg/bg-trama-scout.svg', width: 780, quality: 80 },
 ];
 
@@ -53,7 +55,8 @@ const kb = (n) => `${(n / 1024).toFixed(1)} KB`;
 let before = 0;
 let after = 0;
 
-for (const job of JOBS) {
+const ONLY = process.argv.slice(2);
+for (const job of JOBS.filter((j) => !ONLY.length || ONLY.includes(j.src))) {
   const input = resolve(ASSETS, job.src);
   const output = input.replace(/\.(png|svg)$/i, '.webp');
   let source = readFileSync(input);
@@ -66,6 +69,7 @@ for (const job of JOBS) {
   const isSvg = job.src.endsWith('.svg');
   // density alta para rasterizar el SVG con nitidez y luego reducir.
   let img = sharp(source, isSvg ? { density: 288 } : {});
+  if (job.trim) img = sharp(await img.trim({ threshold: 1 }).png().toBuffer());
   if (job.width) img = img.resize({ width: job.width, withoutEnlargement: !isSvg });
   const info = await img.webp({ quality: job.quality, alphaQuality: 90, effort: 6, smartSubsample: true }).toFile(output);
   const sizeIn = statSync(input).size;

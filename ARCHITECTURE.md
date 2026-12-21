@@ -5,9 +5,9 @@
 | Campo | Valor |
 |---|---|
 | Sistema | Sistema IMPULSO |
-| Evento | Asamblea Nacional de Juventudes Scout — Scouts de Colombia / Red de Jóvenes - Scouts de Colombia |
+| Evento | Asamblea Nacional Rover — Scouts de Colombia / Red de Jóvenes - Scouts de Colombia |
 | Equipo | Comisión Regional de Proyectos — Región Antioquia Scout 2026 |
-| Fase actual | **Fases 1–4 completadas** (producción `sistema_impulso` + staging permanente `tsdlzsizxqkgkiqeotqc`). **v0.6.0 — elecciones de múltiples ganadores**: migración 07 aplicada y probada **solo en staging**; pendiente aprobación para aplicarla en producción ([§8.3](#83-migraciones-de-la-fase-1)). |
+| Fase actual | **Fases 1–4 completadas** (producción `sistema_impulso` + staging permanente `tsdlzsizxqkgkiqeotqc`). **v0.7.0 — control de proyección y punto activo del Orden del día** (migración 08) aplicada y probada **solo en staging**, pendiente aprobación para producción. **v0.6.0 — elecciones de múltiples ganadores** (migración 07): aplicada en staging y en producción ([§8.3](#83-migraciones-de-la-fase-1)). |
 | Presupuesto de infraestructura | **$0 USD** (planes gratuitos que no entren en suspensión durante el evento) |
 | Zona horaria de referencia | `America/Bogota` (UTC−5). La base de datos guarda todo en `timestamptz` (UTC). |
 
@@ -37,7 +37,7 @@
 
 ## 1. Objetivo y alcance
 
-Plataforma web para la Asamblea Nacional de Juventudes Scout que permite:
+Plataforma web para la Asamblea Nacional Rover que permite:
 
 | Módulo | Descripción | Fase |
 |---|---|---|
@@ -226,9 +226,11 @@ features/<feature>/
   2. **Orden del día** (libreta/reloj) → `/orden-del-dia`
   3. **Pedir la palabra** (mano) → `/pedir-la-palabra`
   4. **Banco de proyectos** (carpeta/bombillo) → `/banco-proyectos`
-- Subtítulo **"Asamblea Nacional de Juventudes Scout"**.
+- Subtítulo **"Asamblea Nacional Rover"** (antes "Asamblea Nacional de Juventudes Scout"; cambio de nombre del evento en v0.7.0).
 - Botón principal inferior: **RESULTADOS** → `/resultados`. *Nombre estandarizado: se descarta la etiqueta "INFORMES" de un borrador previo.*
-- Logos de Scouts de Colombia y Red de Jóvenes - Scouts de Colombia.
+- Logos de Scouts de Colombia y Red de Jóvenes - Scouts de Colombia (recuadro con fondo morado oscuro translúcido para separarlos de la trama).
+- **Escritorio (v0.7.0):** toda la pantalla, incluido el pie dorado con "Evalúa el Efecto WOW" y el logo Antioquia Scout, cabe en el viewport **sin scroll** desde 1366×768: ilustración, banner y casillas doradas se dimensionan con la altura del viewport (`vh`). El panel de los 4 accesos lleva fondo `#461472` al 65 % con desenfoque.
+- **Trama de fondo:** mosaico **continuo** (`src/assets/bg/bg-trama-scout-seamless.webp`, 1200 px → 600 css px) generado por `scripts/build-seamless-pattern.mjs` a partir de los motivos oficiales. El mosaico original de Canva amontonaba los motivos en los bordes y dejaba un hueco central, lo que al repetirse producía bandas vacías y costuras.
 - Pie dorado con crédito **"Desarrollado por la Comisión Regional de Proyectos de la Región Antioquia Scout 2026"**, logo Antioquia Scout y botón naranja **"Evalua el Efecto WOW"**.
 - **"Evalua el Efecto WOW"**: renderizado visualmente pero **inactivo** (`aria-disabled="true"`, sin navegación, `// TODO(WOW): definir funcionamiento — ver ARCHITECTURE.md §16`). Puede mostrar un toast "Próximamente".
 
@@ -307,15 +309,20 @@ Lista pública de solo lectura de `agenda_items` ordenada por `display_order`, c
 - Muestra la pregunta activa en grande y el contador gigante en vivo **"38 de 55 han votado"**.
 - Al cerrar y publicar: transición/revelación animada de resultados (barras que crecen en secuencia).
 - Multi-ganador: badge "Elección de X ganadores" con la votación abierta; en resultados, 1 columna hasta 6 opciones, 2 columnas de 7 a 14 y 3 columnas compactas desde 15 (p. ej. 20 candidatos + blanco), con las mismas escalas de §7.4 y los X más votados resaltados.
-- Sin controles; la pantalla obedece al estado del servidor (el admin decide qué se revela).
+- La pantalla obedece al estado del servidor (el admin decide qué se revela); controles discretos solo para pantalla completa y para recorrer resultados ya publicados.
 - Usa **las mismas RPCs públicas** que los votantes: la proyección nunca tiene acceso privilegiado.
-- *Por confirmar:* qué muestra cuando no hay pregunta activa (agenda actual, logo, última pregunta publicada).
+- **Modo de proyección (v0.7.0, `projection_settings.show_voting`, lo gobierna el switch «Mostrar votaciones» del admin):**
+  - `false` → **Orden del día**: punto `in_progress` en tipografía gigante (`start_label` + `title` + `description`) con la etiqueta **EN CURSO**; sin punto activo, espera limpia (*Sistema IMPULSO · Asamblea Nacional Rover* + logos). **Nunca** muestra preguntas, contadores ni resultados en este modo.
+  - `true` → **Votaciones**: votación abierta, resultados publicados o espera (con el punto en curso como contexto).
+  - Mientras no se conoce el modo (primera carga) se trata como `false`. Transición con *fade* al cambiar.
+  - Datos: `get_projection_state()` + `get_results_summary()`; Realtime con re-fetch al quedar `SUBSCRIBED` + polling de respaldo cada 3 s (pausado con la pestaña oculta).
 
 ### 7.7 Panel administrador (`/admin`, desktop-first)
 
 | Sección | Funciones |
 |---|---|
-| **Orden del día** | CRUD de puntos, reordenamiento (arrastrar o subir/bajar), estado y horario opcional. |
+| **Orden del día** | CRUD de puntos, reordenamiento (subir/bajar), estado y horario opcional. **Un único punto «En curso»** (índice único en BD): botón «Activar en proyección» / badge «ACTIVO EN PROYECCIÓN» + «Finalizar»; el cambio de punto es atómico (`admin_set_active_agenda_item`) y el anterior pasa a *Realizado* o *Pendiente* según elija el operador. Acceso rápido al switch «Mostrar votaciones». |
+| **Control de proyección** | Switch **«Mostrar votaciones»** destacado en Control en vivo (`admin_set_projection_mode`): apagado → «Proyección mostrando: Orden del día» (con el punto activo); encendido → «Proyección mostrando: Votaciones». Aviso no bloqueante si hay una votación abierta y la proyección muestra el Orden del día, con botón rápido «Mostrar votaciones». Sincronizado entre admins por Realtime + polling 3 s. |
 | **Grupos / Delegaciones** | Nombre, `votes_allowed`, estado activo; generación masiva, regeneración individual, impresión/exportación (CSV/PDF imprimible) de códigos **en el momento de crearlos** (después no se pueden recuperar). |
 | **Preguntas y opciones** | Crear, editar, eliminar. **Bloqueo estricto** de edición/eliminación si la pregunta tiene votos (lo impone la BD); si hubo un error en una pregunta con votos se **archiva** y se crea otra. Subida de foto opcional por opción (WebP comprimido → Storage). Ciclo de vida `draft → open → closed → archived` y botón explícito "Revelar resultados". |
 | **Monitoreo en vivo** | Participación X de Y por pregunta abierta, vía Realtime Broadcast. Sin conteos por opción mientras está abierta (el admin tampoco los ve en la UI hasta cerrar, para evitar filtraciones por pantalla compartida). |
@@ -496,6 +503,18 @@ Una sesión es válida si: existe `token_hash`, `revoked_at IS NULL`, `expires_a
 
 Lectura pública (RLS `SELECT` para `anon`), escritura solo admin.
 
+- **v0.7.0:** índice único parcial `agenda_items_single_active_uidx` → como máximo **un** punto `in_progress` (también contra escrituras directas del formulario: `23505`, que el frontend traduce como `AGENDA_ACTIVE_CONFLICT`). Trigger por sentencia `agenda_items_broadcast` → aviso Realtime `agenda` ante cualquier cambio.
+
+#### `projection_settings` (v0.7.0, fila única)
+
+| Columna | Tipo | Notas |
+|---|---|---|
+| `id` | smallint PK default 1 | CHECK (`id = 1`) |
+| `show_voting` | boolean not null default false | false = Orden del día; true = votaciones |
+| `updated_at` | timestamptz not null default now() | |
+
+RLS habilitado y **sin grants ni políticas**: nadie la lee ni la escribe directamente. Lectura pública solo vía `get_projection_state()`; escritura solo vía `admin_set_projection_mode()`. Trigger `projection_settings_broadcast` → aviso `projection_state`.
+
 #### `voter_login_attempts` (soporte de rate limiting)
 
 | Columna | Tipo | Notas |
@@ -530,7 +549,8 @@ Lectura solo para admins (RLS); escritura solo desde RPCs.
 | `20261218120300_admin_rpcs.sql` | `is_admin`, `admin_*` y `svc_*`. |
 | `20261218120400_security_rls.sql` | RLS en todas las tablas, privilegios por columna y `GRANT EXECUTE` mínimos. |
 | `20261218120500_storage_realtime.sql` | Bucket `option-images` + políticas; Broadcast desde triggers. |
-| `20261221120000_multi_winner_ballots.sql` | **v0.6.0** · `questions.winners_count`, `question_options.is_blank` (+ índice único parcial), guardas actualizadas, `admin_open_question` con validación por `winners_count`, nueva `cast_ballot`, `cast_vote` delegado (`USE_CAST_BALLOT` si x > 1), `get_voter_context` / `get_results_summary` / `admin_get_live_participation` / `admin_get_question_results` con `winners_count`, `is_blank` y `selections_cast`. **Aplicada solo en staging**; producción espera aprobación. |
+| `20261221120000_multi_winner_ballots.sql` | **v0.6.0** · `questions.winners_count`, `question_options.is_blank` (+ índice único parcial), guardas actualizadas, `admin_open_question` con validación por `winners_count`, nueva `cast_ballot`, `cast_vote` delegado (`USE_CAST_BALLOT` si x > 1), `get_voter_context` / `get_results_summary` / `admin_get_live_participation` / `admin_get_question_results` con `winners_count`, `is_blank` y `selections_cast`. Aplicada en staging y en producción. |
+| `20261222120000_projection_agenda_control.sql` | **v0.7.0** · saneamiento + índice único parcial de punto `in_progress`, RPC `admin_set_active_agenda_item`, trigger de aviso `agenda`, tabla singleton `projection_settings` (RLS sin grants) + `get_projection_state` / `admin_set_projection_mode` + aviso `projection_state`. **Aplicada solo en staging**; producción espera aprobación. |
 
 El esquema `app_private` **no** está en `api.schemas`: PostgREST no lo expone.
 
@@ -583,12 +603,13 @@ El esquema `app_private` **no** está en `api.schemas`: PostgREST no lo expone.
 | `cast_vote(p_session_token, p_question_id, p_option_id, p_client_request_id)` | RPC | `anon` | Compatibilidad: con `winners_count = 1` delega en `cast_ballot` (opción blanca → `[]`); con `winners_count > 1` → `USE_CAST_BALLOT`. |
 | `logout_voter(p_session_token)` | RPC | `anon` | Marca `revoked_at` (silencioso si el token no existe). |
 | `get_results_summary(p_question_id uuid default null)` | RPC | `anon` | Preguntas `open`/`closed` con participación (`votes_cast` = papeletas, `votes_enabled`, `groups_voted`), `winners_count` y opciones (con `is_blank`); el campo `votes` por opción y `selections_cast` **solo** aparecen si `closed` y `results_visible` (publicadas: candidatos por votos DESC y blanco al final). Sirve a `/resultados` y `/proyeccion`. |
+| `get_projection_state()` | RPC | `anon` | **v0.7.0.** `{ show_voting, updated_at, active_agenda_item }` (punto `in_progress` o `null`). Sin datos de votos. |
 | `agenda_items` | `SELECT` directo con RLS | `anon` | Orden del día (única tabla legible por el público). |
 
 ### 9.2 Administración
 
 **RPCs (usuario autenticado; cada una verifica `is_admin()` y lanza `NOT_ADMIN`):**
-`admin_open_question(id)`, `admin_close_question(id)`, `admin_set_results_visible(id, visible)`, `admin_archive_question(id, reason?)`, `admin_get_live_participation()`, `admin_get_question_results(id)` (solo `closed`/`archived`), `admin_revoke_group_sessions(group_id)`, `admin_reorder_agenda(ids[])`, `admin_reorder_questions(ids[])`, `admin_reorder_options(question_id, ids[])`.
+`admin_open_question(id)`, `admin_close_question(id)`, `admin_set_results_visible(id, visible)`, `admin_archive_question(id, reason?)`, `admin_get_live_participation()`, `admin_get_question_results(id)` (solo `closed`/`archived`), `admin_revoke_group_sessions(group_id)`, `admin_reorder_agenda(ids[])`, `admin_reorder_questions(ids[])`, `admin_reorder_options(question_id, ids[])`, **v0.7.0:** `admin_set_active_agenda_item(item_id \| null, previous_status = 'done')` (atómica, serializada con *advisory lock*; `previous_status` ∈ `done`, `pending`; `null` solo desactiva) y `admin_set_projection_mode(show_voting)`. Ambas registran en `audit_log`.
 
 **CRUD directo con `supabase.from()` bajo RLS de admin:** agenda, preguntas y opciones (con los límites de columna y los triggers de §8.2), y `voter_groups` (solo `name`, `votes_allowed`, `is_active`; al leer, pedir columnas explícitas: `code_hash` no es legible y `select('*')` falla).
 
@@ -638,6 +659,10 @@ Las RPCs lanzan `RAISE EXCEPTION '<CÓDIGO>' USING ERRCODE = 'P0001'` (a veces c
 | `GROUP_NOT_FOUND` | Grupo inexistente | "El grupo no existe." |
 | `CODE_COLLISION` | Colisión de hash al generar códigos (la función reintenta 3 veces) | "No se pudo generar el código, intenta de nuevo." |
 | `IMMUTABLE_RECORD` | Intento de modificar votos/comprobantes | — (no debería verse en la UI) |
+| `INVALID_PREVIOUS_STATUS` | `p_previous_status` distinto de `done` / `pending` | "El punto anterior solo puede pasar a Realizado o Pendiente." |
+| `AGENDA_ITEM_NOT_FOUND` | El punto a activar no existe | "El punto del orden del día ya no existe. Recarga la lista." |
+| `INVALID_PROJECTION_MODE` | `show_voting` nulo | "Modo de proyección no válido." |
+| `AGENDA_ACTIVE_CONFLICT` (cliente) | `23505` sobre `agenda_items_single_active_uidx` | "Ya hay otro punto «En curso». Usa «Activar en proyección»…" |
 | `UNAUTHENTICATED` / `MFA_REQUIRED` | Edge Function de admin sin JWT válido / sin aal2 | "Inicia sesión de nuevo." / "Completa la verificación en dos pasos." |
 | `INVALID_ACTION`, `DUPLICATE_NAME_IN_BATCH` | Edge Function de admin: acción desconocida / nombres repetidos en el lote | "Solicitud no válida." / "Hay nombres repetidos en la lista." |
 | `SERVER_MISCONFIGURED`, `INTERNAL_ERROR`, `METHOD_NOT_ALLOWED` | Fallos de configuración o del servidor | "Error del servidor. Avisa a la mesa técnica." |
@@ -715,7 +740,10 @@ Garantías finales a nivel de BD, independientes de la lógica: `UNIQUE (questio
 
 - El Broadcast se emite desde la BD con `realtime.send(payload, event, 'impulso:public', false)`:
   - `participation` (trigger `AFTER INSERT` en `ballot_receipts`) → `{ question_id, votes_cast, votes_enabled, groups_voted }`;
-  - `question_state` (trigger en cambios de `status`/`results_visible`) → `{ question_id, status, results_visible }`, para que la proyección dispare la revelación y luego pida `get_results_summary`.
+  - `question_state` (trigger en cambios de `status`/`results_visible`) → `{ question_id, status, results_visible }`, para que la proyección dispare la revelación y luego pida `get_results_summary`;
+  - **v0.7.0** `agenda` (trigger por sentencia en `agenda_items`: crear, editar texto, estado, reordenar, eliminar) → `{ active_item_id }`;
+  - **v0.7.0** `projection_state` (trigger en `projection_settings`) → `{ show_voting, updated_at }`.
+- Un cliente de supabase-js reutiliza **un canal por tópico**: cada página abre una sola suscripción a `impulso:public` y reparte los avisos (p. ej. `/proyeccion` refresca el modo ante `agenda`/`projection_state` y el resumen ante el resto).
 - **Nunca** se emiten conteos por opción. Como el contenido es público, el tópico es público (`private = false`): suscribirse requiere solo la Publishable key. Si en el futuro se emiten datos sensibles, crear un tópico privado con políticas RLS sobre `realtime.messages` restringidas a `is_admin()`.
 - `realtime.send` se ejecuta dentro de un bloque que captura errores: **si Realtime falla, el voto no se revierte**.
 - Si hay degradación de Realtime, todos los clientes siguen funcionando por polling: **Realtime es una mejora, no una dependencia**.
@@ -940,4 +968,5 @@ Para desarrollo local: `supabase/functions/.env` (copiado de `.env.example`, ign
 | 2026-12-18 | 0.3.0 | Fase 2: SPA de votantes (Vite 8, React 19, React Router 7, Tailwind 4, Zod 4, supabase-js 2). D9 resuelta a `localStorage`; voto pendiente persistido para reintentos idempotentes; rutas con carga diferida; tokens en `src/index.css`; assets provisionales en `src/assets/`. | Comisión Regional de Proyectos — Región Antioquia Scout 2026 |
 | 2026-12-18 | 0.4.0 | Fase 3: panel `/admin` desktop-first (login Supabase Auth + verificación `is_admin()`/`admin_users`; control en vivo con `admin_get_live_participation`; preguntas/opciones con foto WebP ≤600 px en `option-images` y borrado de archivos sin uso; grupos y códigos de única vez con CSV en memoria; orden del día) y `/proyeccion` 16:9 (espera / abierta / resultados, Realtime + re-fetch al suscribirse + polling 3 s). Clientes Supabase separados: público sin sesión y admin con `storageKey` `impulso-admin-auth`. Ajustes al contrato: la RPC de monitoreo es `admin_get_live_participation` (no `get_admin_live_stats`); `question_options` no tiene `description`; revelar/ocultar solo en `closed` (archivar fuerza `results_visible=false`); crear grupos queda bloqueado con votación abierta (regenerar sí). | Comisión Regional de Proyectos — Región Antioquia Scout 2026 |
 | 2026-12-18 | 0.5.0 | Fase 4: preparación de Cloudflare Pages (`_redirects`, `_headers`, runbook) y prueba de estrés real en staging (60×2 y 150×2, sin errores). Identidad visual oficial en las pantallas de votantes. `tsdlzsizxqkgkiqeotqc` queda como staging permanente. | Comisión Regional de Proyectos — Región Antioquia Scout 2026 |
+| 2026-12-21 | 0.7.0 | **Control de proyección y Orden del día activo** (migración 08, solo staging): un único punto `in_progress` (índice único + `admin_set_active_agenda_item` atómica), `projection_settings` + `get_projection_state` / `admin_set_projection_mode`, avisos Realtime `agenda` y `projection_state`. `/proyeccion` obedece a «Mostrar votaciones» (Orden del día vs. votaciones); admin con switch, aviso de votación abierta no proyectada y acciones «Activar en proyección» / «Finalizar». Inicio en escritorio sin scroll (tamaños en `vh`), trama continua sin costuras, logo Red de Jóvenes recortado. Evento renombrado a **Asamblea Nacional Rover**. pgTAP 33/33 + 41/41 + 36/36 y prueba Realtime en vivo 27/27 en staging. | Comisión Regional de Proyectos — Región Antioquia Scout 2026 |
 | 2026-12-21 | 0.6.0 | **Elecciones de múltiples ganadores** (migración 07, solo staging): `winners_count`, `is_blank`, RPC `cast_ballot` (papeleta completa con blancos automáticos), `cast_vote` delegado / `USE_CAST_BALLOT`, `selections_cast` en resultados, nuevos códigos de error (§9.3). Frontend: papeleta multi-selección con confirmación, resultados y proyección con escalas papeletas/selecciones y layout de 1–3 columnas, admin con "Cantidad de ganadores por voto" y gestión de "Voto en blanco". pgTAP 33/33 + 41/41 y estrés multi-ganador 47/47 en staging. | Comisión Regional de Proyectos — Región Antioquia Scout 2026 |
