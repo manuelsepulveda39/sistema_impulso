@@ -28,6 +28,7 @@ export const QuestionRowSchema = z.object({
   status: QuestionStatusSchema,
   results_visible: z.boolean(),
   max_votes_per_group: z.number().int().nullable(),
+  winners_count: z.number().int().min(1),
   total_votes_enabled_snapshot: z.number().int().nullable(),
   display_order: z.number().int(),
   opened_at: ts.nullable(),
@@ -36,7 +37,7 @@ export const QuestionRowSchema = z.object({
 });
 export type QuestionRow = z.infer<typeof QuestionRowSchema>;
 export const QUESTION_COLUMNS =
-  'id, title, description, status, results_visible, max_votes_per_group, total_votes_enabled_snapshot, display_order, opened_at, closed_at, created_at';
+  'id, title, description, status, results_visible, max_votes_per_group, winners_count, total_votes_enabled_snapshot, display_order, opened_at, closed_at, created_at';
 
 export const OptionRowSchema = z.object({
   id: z.uuid(),
@@ -44,10 +45,11 @@ export const OptionRowSchema = z.object({
   label: z.string(),
   image_path: z.string().nullable(),
   display_order: z.number().int(),
+  is_blank: z.boolean(),
   created_at: ts,
 });
 export type OptionRow = z.infer<typeof OptionRowSchema>;
-export const OPTION_COLUMNS = 'id, question_id, label, image_path, display_order, created_at';
+export const OPTION_COLUMNS = 'id, question_id, label, image_path, display_order, is_blank, created_at';
 
 // code_hash NO tiene privilegio de lectura: nunca se pide.
 export const GroupRowSchema = z.object({
@@ -78,6 +80,7 @@ export const LiveQuestionSchema = z.object({
   id: z.uuid(),
   title: z.string(),
   opened_at: ts.nullable(),
+  winners_count: z.number().int().min(1).default(1),
   votes_enabled: z.number().int().nullable(),
   votes_cast: z.number().int(),
   groups: z.array(
@@ -97,16 +100,21 @@ export const QuestionResultsSchema = z.object({
   title: z.string(),
   status: QuestionStatusSchema,
   results_visible: z.boolean(),
+  winners_count: z.number().int().min(1).default(1),
   opened_at: ts.nullable(),
   closed_at: ts.nullable(),
+  /** Papeletas habilitadas / emitidas (ballot_receipts). */
   votes_enabled: z.number().int().nullable(),
   votes_cast: z.number().int(),
+  /** Selecciones totales (filas de votes = votes_cast × winners_count). */
+  selections_cast: z.number().int().optional(),
   options: z.array(
     z.object({
       id: z.uuid(),
       label: z.string(),
       image_path: z.string().nullable(),
       display_order: z.number().int(),
+      is_blank: z.boolean().default(false),
       votes: z.number().int(),
     }),
   ),
@@ -166,6 +174,11 @@ export const QuestionFormSchema = z.object({
     .trim()
     .transform((v) => (v === '' ? null : Number(v)))
     .pipe(z.number().int('Debe ser un número entero.').min(1, 'Mínimo 1.').max(50, 'Máximo 50.').nullable()),
+  winners_count: z.coerce
+    .number()
+    .int('Debe ser un número entero.')
+    .min(1, 'Mínimo 1 ganador.')
+    .max(50, 'Máximo 50.'),
   display_order: z.coerce.number().int('Debe ser un número entero.'),
 });
 export type QuestionFormValues = z.infer<typeof QuestionFormSchema>;

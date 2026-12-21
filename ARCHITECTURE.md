@@ -7,7 +7,7 @@
 | Sistema | Sistema IMPULSO |
 | Evento | Asamblea Nacional de Juventudes Scout — Scouts de Colombia / Red de Jóvenes - Scouts de Colombia |
 | Equipo | Comisión Regional de Proyectos — Región Antioquia Scout 2026 |
-| Fase actual | **Fase 3 — `/admin` y `/proyeccion`** (implementada y probada contra la nube; pendiente prueba manual en navegador/proyector) → siguiente: **Fase 4 — prueba de estrés + hosting** |
+| Fase actual | **Fases 1–4 completadas** (producción `sistema_impulso` + staging permanente `tsdlzsizxqkgkiqeotqc`). **v0.6.0 — elecciones de múltiples ganadores**: migración 07 aplicada y probada **solo en staging**; pendiente aprobación para aplicarla en producción ([§8.3](#83-migraciones-de-la-fase-1)). |
 | Presupuesto de infraestructura | **$0 USD** (planes gratuitos que no entren en suspensión durante el evento) |
 | Zona horaria de referencia | `America/Bogota` (UTC−5). La base de datos guarda todo en `timestamptz` (UTC). |
 
@@ -269,6 +269,19 @@ Contenido:
    - La sesión sigue activa.
 5. Con 0 votos restantes: VOTAR queda bloqueado y se muestra "Completaste tu participación en esta pregunta", manteniendo botones a **Resultados** e **Inicio**.
 
+#### 7.3.1 Elecciones de múltiples ganadores (v0.6.0)
+
+Cada pregunta tiene `winners_count` (**x ≥ 1**, por defecto 1):
+
+- Cada voto del cupo efectivo de un grupo (`LEAST(votes_allowed, max_votes_per_group)`) es **una papeleta completa**, enviada con `cast_ballot`.
+- En cada papeleta se eligen **n candidatos distintos** (no blanco), `0 ≤ n ≤ x`; está **prohibido repetir** un candidato dentro de la misma papeleta (sí entre papeletas distintas del mismo grupo).
+- Las **x − n** selecciones restantes las registra el servidor como **"Voto en blanco"**: la única opción con `is_blank = true` de la pregunta (índice único parcial). El cliente **nunca** envía la opción blanca.
+- **x = 1 sin opción blanca** (Sí/No): exactamente 1 opción (`[]` → `SELECTION_REQUIRED`). **x = 1 con opción blanca:** 1 candidato, o `[]` = 1 voto en blanco.
+- **x > 1:** para abrir se exige exactamente 1 opción blanca (`MISSING_BLANK_OPTION`) y al menos 1 candidato (`NOT_ENOUGH_OPTIONS`). Con x = 1 se mantiene el mínimo de 2 opciones.
+- `total_votes_enabled_snapshot` y `votes_cast` cuentan **papeletas** (`ballot_receipts`), nunca filas de `votes`. Las selecciones totales (`selections_cast` = `votes_cast × x`) solo se publican junto con los conteos.
+- **UI (x > 1):** "Escoge hasta X opciones" en la banda oliva, contador "n de X elegidas · (X − n) en blanco", candidatos con toggle (al llegar a X las demás se apagan: "Ya elegiste X de X. Desmarca una para cambiar."), filtro por nombre desde 8 candidatos, panel "Voto en blanco" con "Votar todo en blanco" y **modal de confirmación obligatorio** (candidatos + "(X − n) Votos en blanco") antes de enviar. Con x = 1 la papeleta es la de siempre (la opción blanca, si existe, se muestra como una opción más y se envía como `[]`).
+- **Reintento:** el voto pendiente se guarda como `{ questionId, optionIds[], requestId }` (`impulso.pendingVote.v2`; el formato v1 se migra y se borra). El reintento reutiliza exactamente la misma selección y el mismo `client_request_id`.
+
 **Botón defensivo:**
 
 - Al pulsar VOTAR: deshabilitar inmediatamente, mostrar spinner y generar `client_request_id = crypto.randomUUID()` **por cada intento deliberado** (nueva pulsación tras un resultado = nuevo UUID).
@@ -282,6 +295,7 @@ Contenido:
   - Mientras `status = 'open'` **o** `results_visible = false`: la RPC **no devuelve conteos por opción** en ningún campo. Solo participación global: *"38 de 55 votos emitidos"*. Las opciones pueden listarse sin conteos ni porcentajes.
   - Solo si `status = 'closed'` **y** `results_visible = true`: se devuelven todas las opciones con foto opcional, conteo exacto, porcentaje (para la barra) y resumen total (*"55 de 55 votos emitidos"*).
 - `results_visible` se controla desde `/admin` con un botón explícito **"Revelar resultados"**; por defecto `false`.
+- **Multi-ganador (x > 1):** etiqueta "X cupos a elegir"; candidatos ordenados por votos con barra escalada contra `votes_cast` (máximo 1 por papeleta, nunca > 100 %); "Voto en blanco" aparte, al final, con barra contra `selections_cast` ("de Y selecciones totales"); pie "X de Y votos emitidos" + "Z selecciones en total (X por voto)". Mientras no se publique: solo participación, igual que con x = 1.
 - Barras de progreso con CSS/Tailwind (`transition-[width] duration-700`), respetando `prefers-reduced-motion`.
 
 ### 7.5 Orden del día (`/orden-del-dia`)
@@ -292,6 +306,7 @@ Lista pública de solo lectura de `agenda_items` ordenada por `display_order`, c
 
 - Muestra la pregunta activa en grande y el contador gigante en vivo **"38 de 55 han votado"**.
 - Al cerrar y publicar: transición/revelación animada de resultados (barras que crecen en secuencia).
+- Multi-ganador: badge "Elección de X ganadores" con la votación abierta; en resultados, 1 columna hasta 6 opciones, 2 columnas de 7 a 14 y 3 columnas compactas desde 15 (p. ej. 20 candidatos + blanco), con las mismas escalas de §7.4 y los X más votados resaltados.
 - Sin controles; la pantalla obedece al estado del servidor (el admin decide qué se revela).
 - Usa **las mismas RPCs públicas** que los votantes: la proyección nunca tiene acceso privilegiado.
 - *Por confirmar:* qué muestra cuando no hay pregunta activa (agenda actual, logo, última pregunta publicada).
@@ -405,6 +420,7 @@ Una sesión es válida si: existe `token_hash`, `revoked_at IS NULL`, `expires_a
 | `results_visible` | boolean not null default false | Solo puede ser `true` si `status = 'closed'` (CHECK) |
 | `allow_repeat_option` | boolean not null default true | Si `false`: un grupo no puede votar dos veces la misma opción (ver nota en [§10.2](#102-flujo-transaccional-de-cast_vote)). **Fase 1: CHECK `allow_repeat_option = true`** hasta implementar D8, para que la regla nunca se ignore en silencio. |
 | `max_votes_per_group` | smallint null | D4: tope opcional por pregunta (1–50). Cupo efectivo = `LEAST(votes_allowed, max_votes_per_group)`. Solo editable en `draft`. |
+| `winners_count` | integer not null default 1 | v0.6.0: selecciones por papeleta (x). CHECK 1–50. Solo editable en `draft` y bloqueado con votos ([§7.3.1](#731-elecciones-de-múltiples-ganadores-v060)). |
 | `total_votes_enabled_snapshot` | int null | Suma de cupos efectivos de grupos activos, congelada al abrir y recalculada/confirmada al cerrar |
 | `display_order` | int not null default 0 | |
 | `opened_at`, `closed_at` | timestamptz null | |
@@ -414,8 +430,8 @@ Una sesión es válida si: existe `token_hash`, `revoked_at IS NULL`, `expires_a
 - Índice: `(status, display_order)`.
 - **Implementado (D5):** índice único parcial `questions_single_open_uidx ON questions ((true)) WHERE status = 'open'` → **una sola pregunta abierta a la vez**. Se elimina con una migración si la asamblea decide lo contrario.
 - **Snapshot:** el denominador histórico ("55 de 55") se lee siempre de `total_votes_enabled_snapshot`; cambios posteriores en grupos o cupos no alteran preguntas cerradas.
-- Trigger `questions_guard`: solo permite las transiciones `draft→open`, `draft→archived`, `open→closed`, `closed→archived`; rechaza editar `title`, `description`, `allow_repeat_option`, `max_votes_per_group` y el `DELETE` si existen filas en `ballot_receipts` (`QUESTION_HAS_VOTES`); en `closed`/`archived` el contenido no se edita (`QUESTION_NOT_EDITABLE`).
-- Privilegios de columna: el admin solo inserta/actualiza `id, title, description, allow_repeat_option, max_votes_per_group, display_order`; `status`, `results_visible`, snapshot y fechas cambian **solo** por RPC `admin_*`.
+- Trigger `questions_guard`: solo permite las transiciones `draft→open`, `draft→archived`, `open→closed`, `closed→archived`; rechaza editar `title`, `description`, `allow_repeat_option`, `max_votes_per_group`, `winners_count` y el `DELETE` si existen filas en `ballot_receipts` (`QUESTION_HAS_VOTES`); en `closed`/`archived` el contenido no se edita (`QUESTION_NOT_EDITABLE`).
+- Privilegios de columna: el admin solo inserta/actualiza `id, title, description, allow_repeat_option, max_votes_per_group, winners_count, display_order`; `status`, `results_visible`, snapshot y fechas cambian **solo** por RPC `admin_*`.
 
 #### `question_options`
 
@@ -426,6 +442,7 @@ Una sesión es válida si: existe `token_hash`, `revoked_at IS NULL`, `expires_a
 | `label` | text not null | |
 | `image_path` | text null | Ruta del objeto **dentro** del bucket `option-images` (no URL completa; el frontend arma la URL pública). Sin `/` inicial ni `..` |
 | `display_order` | int not null default 0 | |
+| `is_blank` | boolean not null default false | v0.6.0: "Voto en blanco". Índice único parcial `question_options_single_blank_uidx (question_id) WHERE is_blank` → máximo 1 por pregunta. Solo se marca/desmarca en `draft`. |
 
 - `UNIQUE (question_id, id)` → permite FK compuesta desde `votes` que **garantiza a nivel de BD que la opción pertenece a la pregunta**.
 - Índice `(question_id, display_order)`.
@@ -460,6 +477,7 @@ Una sesión es válida si: existe `token_hash`, `revoked_at IS NULL`, `expires_a
 | `created_at` | timestamptz | **Truncado a la hora (UTC)**: `date_trunc('hour', now(), 'UTC')` |
 
 - **Sin `voter_group_id`**: voto secreto por defecto.
+- **Sin UNIQUE sobre `(question_id, option_id)`**: una papeleta multi-ganador inserta `winners_count` filas (p. ej. 0 + 5 = cinco filas del "Voto en blanco"). La migración 07 verifica que no exista ningún índice único extra.
 - Índice `(question_id, option_id)` para el conteo agregado.
 - **Nota de anonimato:** si `votes.created_at` y `ballot_receipts.submitted_at` tuvieran precisión de microsegundos, ambas filas se correlacionarían trivialmente. Por eso `votes.created_at` se guarda truncado a la hora y la tabla no se expone a nadie salvo RPC de agregación. Ver límites de este anonimato en [§12.5](#125-alcance-real-del-voto-secreto).
 - `votes` y `ballot_receipts` son **inmutables**: triggers rechazan `UPDATE`, `DELETE` y `TRUNCATE` para cualquier rol (`IMMUTABLE_RECORD`).
@@ -512,6 +530,7 @@ Lectura solo para admins (RLS); escritura solo desde RPCs.
 | `20261218120300_admin_rpcs.sql` | `is_admin`, `admin_*` y `svc_*`. |
 | `20261218120400_security_rls.sql` | RLS en todas las tablas, privilegios por columna y `GRANT EXECUTE` mínimos. |
 | `20261218120500_storage_realtime.sql` | Bucket `option-images` + políticas; Broadcast desde triggers. |
+| `20261221120000_multi_winner_ballots.sql` | **v0.6.0** · `questions.winners_count`, `question_options.is_blank` (+ índice único parcial), guardas actualizadas, `admin_open_question` con validación por `winners_count`, nueva `cast_ballot`, `cast_vote` delegado (`USE_CAST_BALLOT` si x > 1), `get_voter_context` / `get_results_summary` / `admin_get_live_participation` / `admin_get_question_results` con `winners_count`, `is_blank` y `selections_cast`. **Aplicada solo en staging**; producción espera aprobación. |
 
 El esquema `app_private` **no** está en `api.schemas`: PostgREST no lo expone.
 
@@ -560,9 +579,10 @@ El esquema `app_private` **no** está en `api.schemas`: PostgREST no lo expone.
 | `validate-voter-code` | Edge Function (`verify_jwt = false`) | público | `POST { code }`. Normaliza el código, calcula `HMAC(código)` y `HMAC(IP)` con `CODE_HMAC_SECRET` y llama a `validate_voter_code` con la clave privilegiada. Responde `{ ok, session: { token, groupName, votesAllowed, expiresAt } }` o `{ ok: false, error: { code, retryAfter? } }` (401 `INVALID_CODE`, 403 `GROUP_INACTIVE`, 429 `RATE_LIMITED` + `Retry-After`). |
 | `validate_voter_code(p_code_hash, p_rate_key)` | RPC | **solo `service_role`** | Aplica el rate limit, busca el grupo por `code_hash`, verifica `is_active`, crea `voter_sessions` y retorna jsonb `{ ok, session_token, group_name, votes_allowed, expires_at }`. Devuelve los errores como datos (no excepciones) para que el intento fallido quede registrado. `REVOKE EXECUTE` a `anon`/`authenticated`: el rate limit y el HMAC no se pueden saltar. |
 | `get_voter_context(p_session_token)` | RPC | `anon` | Valida la sesión y devuelve `group_name`, `votes_allowed`, `session_expires_at` y `open_questions[]` con `votes_quota`, `votes_used`, `votes_remaining` y opciones (sin conteos). |
-| `cast_vote(p_session_token, p_question_id, p_option_id, p_client_request_id)` | RPC | `anon` | Voto individual atómico e idempotente ([§10.2](#102-flujo-transaccional-de-cast_vote)). |
+| `cast_ballot(p_session_token, p_question_id, p_option_ids uuid[], p_client_request_id)` | RPC | `anon` | **v0.6.0.** Una papeleta completa, atómica e idempotente: 1 fila en `ballot_receipts` + `winners_count` filas en `votes` (n candidatos + x − n blancos). Valida NULL/duplicados/opción blanca/cantidad ([§10.2](#102-flujo-transaccional-de-cast_vote)). Responde solo datos del comprobante. |
+| `cast_vote(p_session_token, p_question_id, p_option_id, p_client_request_id)` | RPC | `anon` | Compatibilidad: con `winners_count = 1` delega en `cast_ballot` (opción blanca → `[]`); con `winners_count > 1` → `USE_CAST_BALLOT`. |
 | `logout_voter(p_session_token)` | RPC | `anon` | Marca `revoked_at` (silencioso si el token no existe). |
-| `get_results_summary(p_question_id uuid default null)` | RPC | `anon` | Preguntas `open`/`closed` con participación (`votes_cast`, `votes_enabled`, `groups_voted`) y opciones; el campo `votes` por opción **solo** aparece si `closed` y `results_visible`. Sirve a `/resultados` y `/proyeccion`. |
+| `get_results_summary(p_question_id uuid default null)` | RPC | `anon` | Preguntas `open`/`closed` con participación (`votes_cast` = papeletas, `votes_enabled`, `groups_voted`), `winners_count` y opciones (con `is_blank`); el campo `votes` por opción y `selections_cast` **solo** aparecen si `closed` y `results_visible` (publicadas: candidatos por votos DESC y blanco al final). Sirve a `/resultados` y `/proyeccion`. |
 | `agenda_items` | `SELECT` directo con RLS | `anon` | Orden del día (única tabla legible por el público). |
 
 ### 9.2 Administración
@@ -595,6 +615,12 @@ Las RPCs lanzan `RAISE EXCEPTION '<CÓDIGO>' USING ERRCODE = 'P0001'` (a veces c
 | `QUESTION_NOT_OPEN` | Pregunta no abierta | "Esta votación no está abierta." |
 | `INVALID_OPTION` | La opción no pertenece a la pregunta | "Opción no válida." |
 | `NO_VOTES_REMAINING` | Cupo agotado | "Ya usaste todos tus votos en esta pregunta." |
+| `DUPLICATE_OPTION_IN_BALLOT` | Candidato repetido dentro de una papeleta | "No puedes marcar el mismo candidato dos veces." |
+| `TOO_MANY_SELECTIONS` | Más candidatos que `winners_count` | "Marcaste más opciones de las permitidas." |
+| `SELECTION_REQUIRED` | Papeleta vacía en una pregunta de 1 ganador sin opción blanca | "Debes elegir una opción." |
+| `MISSING_BLANK_OPTION` | x > 1 sin exactamente 1 opción "Voto en blanco" (al abrir o al votar) | "Falta la opción «Voto en blanco»." |
+| `NOT_ENOUGH_OPTIONS` | x > 1 sin ningún candidato además del blanco | "Agrega al menos 1 candidato." |
+| `USE_CAST_BALLOT` | `cast_vote` sobre una pregunta multi-ganador (cliente desactualizado) | "La papeleta cambió. Recarga la página." |
 | `REPEAT_OPTION_NOT_ALLOWED` | `allow_repeat_option = false` y ya votó esa opción | "Ya votaste por esta opción." |
 | `REQUEST_ID_CONFLICT` | `client_request_id` existe pero de otro grupo/pregunta | "Error de envío, intenta de nuevo." |
 | `QUESTION_HAS_VOTES` | Edición/eliminación bloqueada | "La pregunta ya tiene votos: archívala y crea una nueva." |
@@ -616,10 +642,11 @@ Las RPCs lanzan `RAISE EXCEPTION '<CÓDIGO>' USING ERRCODE = 'P0001'` (a veces c
 | `INVALID_ACTION`, `DUPLICATE_NAME_IN_BATCH` | Edge Function de admin: acción desconocida / nombres repetidos en el lote | "Solicitud no válida." / "Hay nombres repetidos en la lista." |
 | `SERVER_MISCONFIGURED`, `INTERNAL_ERROR`, `METHOD_NOT_ALLOWED` | Fallos de configuración o del servidor | "Error del servidor. Avisa a la mesa técnica." |
 
-### 9.4 Contrato de respuesta de `cast_vote`
+### 9.4 Contrato de respuesta de `cast_ballot` / `cast_vote`
 
 ```json
 {
+  "ok": true,
   "receipt_code": "K7P-4QX",
   "question_id": "…",
   "vote_seq": 1,
@@ -631,7 +658,7 @@ Las RPCs lanzan `RAISE EXCEPTION '<CÓDIGO>' USING ERRCODE = 'P0001'` (a veces c
 }
 ```
 
-`votes_allowed` es el **cupo efectivo** de la pregunta (`LEAST(votes_allowed, max_votes_per_group)`) y `votes_remaining` se recalcula en servidor (también en un reintento idempotente).
+La respuesta (incluida la de un replay) **no** contiene las opciones elegidas ni la cantidad de blancos. `votes_allowed` es el **cupo efectivo** de la pregunta (`LEAST(votes_allowed, max_votes_per_group)`) y `votes_remaining` se recalcula en servidor (también en un reintento idempotente).
 
 ---
 
@@ -660,6 +687,8 @@ Las RPCs lanzan `RAISE EXCEPTION '<CÓDIGO>' USING ERRCODE = 'P0001'` (a veces c
    - **Nota `allow_repeat_option = false`:** como `ballot_receipts` no guarda la opción (para no romper el secreto), esta regla requiere una tabla auxiliar `ballot_option_marks(question_id, voter_group_id, option_hash)` con `option_hash = HMAC(option_id, sal por pregunta)` y `UNIQUE (question_id, voter_group_id, option_hash)`. Debilita parcialmente el secreto, por lo que **no se implementa en la Fase 1** salvo que se confirme la necesidad.
 7. **Insertar** en `ballot_receipts` (`vote_seq = v_used + 1`, `receipt_code` aleatorio) y en `votes` (sin referencia al grupo), dentro de la misma transacción.
 8. **Retornar** `receipt_code`, `vote_seq`, `votes_allowed`, `votes_remaining = votes_allowed − vote_seq`, `server_time`.
+
+**`cast_ballot` (v0.6.0)** sigue exactamente los pasos 1–8 con la papeleta `p_option_ids` en lugar de una opción: tras el bloqueo y la re-verificación de idempotencia valida, en orden, elementos NULL (`INVALID_OPTION`), duplicados (`DUPLICATE_OPTION_IN_BALLOT`), `n ≤ winners_count` (`TOO_MANY_SELECTIONS`), pertenencia y `is_blank = false` de cada candidato (`INVALID_OPTION`) y, si `x − n > 0`, la existencia de la opción blanca (`MISSING_BLANK_OPTION` / `SELECTION_REQUIRED`). Inserta 1 comprobante y `x` filas de `votes` en la misma transacción; no actualiza `questions`. El aviso Realtime de participación sale del trigger de `ballot_receipts`: **1 por papeleta**, no por selección.
 
 Garantías finales a nivel de BD, independientes de la lógica: `UNIQUE (question_id, voter_group_id, vote_seq)`, `UNIQUE (client_request_id)`, FK compuesta opción↔pregunta y CHECK de estados.
 
@@ -910,3 +939,5 @@ Para desarrollo local: `supabase/functions/.env` (copiado de `.env.example`, ign
 | 2026-12-18 | 0.2.1 | Fase 1 desplegada: `db push` de las 6 migraciones y despliegue de ambas Edge Functions. Prueba E2E en la nube (permisos, códigos, sesión, 6 votos simultáneos → 2 aceptados, idempotencia, visibilidad, Realtime). Nota de arranque en frío de Realtime (§11) y checklist (§14.3). | Comisión Regional de Proyectos — Región Antioquia Scout 2026 |
 | 2026-12-18 | 0.3.0 | Fase 2: SPA de votantes (Vite 8, React 19, React Router 7, Tailwind 4, Zod 4, supabase-js 2). D9 resuelta a `localStorage`; voto pendiente persistido para reintentos idempotentes; rutas con carga diferida; tokens en `src/index.css`; assets provisionales en `src/assets/`. | Comisión Regional de Proyectos — Región Antioquia Scout 2026 |
 | 2026-12-18 | 0.4.0 | Fase 3: panel `/admin` desktop-first (login Supabase Auth + verificación `is_admin()`/`admin_users`; control en vivo con `admin_get_live_participation`; preguntas/opciones con foto WebP ≤600 px en `option-images` y borrado de archivos sin uso; grupos y códigos de única vez con CSV en memoria; orden del día) y `/proyeccion` 16:9 (espera / abierta / resultados, Realtime + re-fetch al suscribirse + polling 3 s). Clientes Supabase separados: público sin sesión y admin con `storageKey` `impulso-admin-auth`. Ajustes al contrato: la RPC de monitoreo es `admin_get_live_participation` (no `get_admin_live_stats`); `question_options` no tiene `description`; revelar/ocultar solo en `closed` (archivar fuerza `results_visible=false`); crear grupos queda bloqueado con votación abierta (regenerar sí). | Comisión Regional de Proyectos — Región Antioquia Scout 2026 |
+| 2026-12-18 | 0.5.0 | Fase 4: preparación de Cloudflare Pages (`_redirects`, `_headers`, runbook) y prueba de estrés real en staging (60×2 y 150×2, sin errores). Identidad visual oficial en las pantallas de votantes. `tsdlzsizxqkgkiqeotqc` queda como staging permanente. | Comisión Regional de Proyectos — Región Antioquia Scout 2026 |
+| 2026-12-21 | 0.6.0 | **Elecciones de múltiples ganadores** (migración 07, solo staging): `winners_count`, `is_blank`, RPC `cast_ballot` (papeleta completa con blancos automáticos), `cast_vote` delegado / `USE_CAST_BALLOT`, `selections_cast` en resultados, nuevos códigos de error (§9.3). Frontend: papeleta multi-selección con confirmación, resultados y proyección con escalas papeletas/selecciones y layout de 1–3 columnas, admin con "Cantidad de ganadores por voto" y gestión de "Voto en blanco". pgTAP 33/33 + 41/41 y estrés multi-ganador 47/47 en staging. | Comisión Regional de Proyectos — Región Antioquia Scout 2026 |

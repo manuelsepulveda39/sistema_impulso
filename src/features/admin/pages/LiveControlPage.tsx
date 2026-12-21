@@ -10,7 +10,7 @@ import { usePolling } from '@/lib/hooks/usePolling';
 import { supabaseAdmin } from '@/lib/supabaseAdmin';
 import * as api from '../api/adminApi';
 import type { LiveQuestion, QuestionRow } from '../api/schemas';
-import { AdminPageHeader, Notice, Panel, Pill, Switch } from '../components/AdminUi';
+import { AdminPageHeader, Notice, Panel, Pill, Switch, WinnersBadge } from '../components/AdminUi';
 import { tableClasses as t } from '../components/tableClasses';
 import { LiveStatusPill } from '../components/LiveStatusPill';
 import { QuestionResultsModal } from '../components/QuestionResultsModal';
@@ -131,6 +131,7 @@ function OpenQuestionPanel({ question, onClose }: { question: LiveQuestion; onCl
       title={
         <span className="flex items-center gap-3">
           <span className="rounded-full bg-impulso-orange px-2.5 py-0.5 text-xs font-extrabold text-white uppercase">Abierta</span>
+          <WinnersBadge count={question.winners_count} />
           {question.title}
         </span>
       }
@@ -142,7 +143,9 @@ function OpenQuestionPanel({ question, onClose }: { question: LiveQuestion; onCl
     >
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_2fr]">
         <div className="space-y-3 rounded-2xl bg-impulso-purple-deep p-6 text-white">
-          <p className="text-sm font-semibold text-white/75">Votos emitidos</p>
+          <p className="text-sm font-semibold text-white/75">
+            Votos emitidos{question.winners_count > 1 ? ` (papeletas de ${question.winners_count} selecciones)` : ""}
+          </p>
           <p className="font-display text-5xl leading-none">
             {num.format(question.votes_cast)} <span className="text-2xl text-white/70">de {num.format(enabled)}</span>
           </p>

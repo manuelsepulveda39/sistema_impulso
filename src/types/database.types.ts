@@ -159,6 +159,7 @@ export type Database = {
           display_order: number
           id: string
           image_path: string | null
+          is_blank: boolean
           label: string
           question_id: string
           updated_at: string
@@ -169,6 +170,7 @@ export type Database = {
           display_order?: number
           id?: string
           image_path?: string | null
+          is_blank?: boolean
           label: string
           question_id: string
           updated_at?: string
@@ -178,6 +180,7 @@ export type Database = {
           display_order?: number
           id?: string
           image_path?: string | null
+          is_blank?: boolean
           label?: string
           question_id?: string
           updated_at?: string
@@ -207,6 +210,7 @@ export type Database = {
           title: string
           total_votes_enabled_snapshot: number | null
           updated_at: string
+          winners_count: number
         }
         ComputedFields: never
         Insert: {
@@ -223,6 +227,7 @@ export type Database = {
           title: string
           total_votes_enabled_snapshot?: number | null
           updated_at?: string
+          winners_count?: number
         }
         Update: {
           allow_repeat_option?: boolean
@@ -238,6 +243,7 @@ export type Database = {
           title?: string
           total_votes_enabled_snapshot?: number | null
           updated_at?: string
+          winners_count?: number
         }
         Relationships: []
       }
@@ -404,6 +410,15 @@ export type Database = {
       }
       admin_set_results_visible: {
         Args: { p_question_id: string; p_visible: boolean }
+        Returns: Json
+      }
+      cast_ballot: {
+        Args: {
+          p_client_request_id: string
+          p_option_ids: string[]
+          p_question_id: string
+          p_session_token: string
+        }
         Returns: Json
       }
       cast_vote: {

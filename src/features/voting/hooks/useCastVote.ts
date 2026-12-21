@@ -1,9 +1,9 @@
 import { useCallback, useRef, useState } from 'react';
 import { AppError } from '@/lib/errors';
-import { castVote } from '@/lib/rpc';
+import { castBallot } from '@/lib/rpc';
 import { newRequestId } from '@/lib/uuid';
 import type { CastVoteResult } from '@/lib/validation/schemas';
-import { clearPendingVote, loadPendingVote, savePendingVote, tokenTail, type PendingVote } from '../pendingVote';
+import { clearPendingVote, loadPendingVote, sameSelection, savePendingVote, tokenTail, type PendingVote } from '../pendingVote';
 
 export type CastVoteOutcome =
   | { kind: 'success'; result: CastVoteResult }
@@ -11,11 +11,12 @@ export type CastVoteOutcome =
   | { kind: 'rejected'; error: AppError }; // respuesta definitiva del servidor
 
 /**
- * Envío de UN voto con las reglas del contrato (ARCHITECTURE.md §7.3 y §10.2):
+ * Envío de UNA papeleta (cast_ballot) con las reglas del contrato (ARCHITECTURE.md §7.3 y §10.2):
  *  - un `client_request_id` por intento deliberado;
- *  - tras un fallo de transporte se conserva el id (y la opción) para un reintento seguro,
- *    incluso si la página se recarga;
- *  - id nuevo solo tras un voto confirmado, un rechazo definitivo o un cambio deliberado de opción;
+ *  - tras un fallo de transporte se conservan el id y la selección exacta (`optionIds`) para un
+ *    reintento seguro, incluso si la página se recarga;
+ *  - id nuevo solo tras una papeleta confirmada, un rechazo definitivo o un cambio deliberado de
+ *    selección;
  *  - guarda síncrona contra doble toque (antes de que React vuelva a pintar).
  */
 export function useCastVote(sessionToken: string, questionId: string) {
@@ -32,21 +33,26 @@ export function useCastVote(sessionToken: string, questionId: string) {
   }, []);
 
   const submit = useCallback(
-    async (optionId: string): Promise<CastVoteOutcome | null> => {
+    async (optionIds: string[]): Promise<CastVoteOutcome | null> => {
       if (lock.current) return null;
       lock.current = true;
       setSubmitting(true);
 
-      // Mismo id SOLO si es el reintento de la misma opción sin confirmar.
+      // Mismo id SOLO si es el reintento de la misma selección sin confirmar.
       const attempt: PendingVote =
-        pending && pending.optionId === optionId
+        pending && sameSelection(pending.optionIds, optionIds)
           ? pending
-          : { sessionTokenTail: tokenTail(sessionToken), questionId, optionId, requestId: newRequestId() };
+          : { sessionTokenTail: tokenTail(sessionToken), questionId, optionIds: [...optionIds], requestId: newRequestId() };
       savePendingVote(attempt);
       setPending(attempt);
 
       try {
-        const result = await castVote({ sessionToken, questionId, optionId, clientRequestId: attempt.requestId });
+        const result = await castBallot({
+          sessionToken,
+          questionId,
+          optionIds: attempt.optionIds,
+          clientRequestId: attempt.requestId,
+        });
         forgetPending();
         return { kind: 'success', result };
       } catch (err) {

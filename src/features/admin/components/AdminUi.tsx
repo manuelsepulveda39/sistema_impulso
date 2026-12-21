@@ -174,3 +174,13 @@ export function IconButton({
     </button>
   );
 }
+
+/** Badge "X ganadores" (solo en elecciones de varios ganadores). */
+export function WinnersBadge({ count }: { count: number }) {
+  if (count <= 1) return null;
+  return (
+    <span className="inline-flex items-center rounded-full bg-impulso-gold/15 px-2 py-0.5 text-xs font-bold text-impulso-gold-dark ring-1 ring-impulso-gold/40">
+      {count} ganadores
+    </span>
+  );
+}

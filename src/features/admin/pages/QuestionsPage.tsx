@@ -10,7 +10,7 @@ import { usePolling } from '@/lib/hooks/usePolling';
 import { supabaseAdmin } from '@/lib/supabaseAdmin';
 import * as api from '../api/adminApi';
 import type { OptionRow, QuestionRow, QuestionStatus } from '../api/schemas';
-import { AdminPageHeader, IconButton, Notice, Panel, QuestionStatusBadge, Switch } from '../components/AdminUi';
+import { AdminPageHeader, IconButton, Notice, Panel, QuestionStatusBadge, Switch, WinnersBadge } from '../components/AdminUi';
 import { OptionsEditor } from '../components/OptionsEditor';
 import { QuestionFormModal } from '../components/QuestionFormModal';
 import { QuestionResultsModal } from '../components/QuestionResultsModal';
@@ -119,6 +119,7 @@ export function QuestionsPage() {
                   <button type="button" onClick={() => setSelectedId(q.id)} className="min-w-0 flex-1 space-y-1 text-left">
                     <span className="flex items-center gap-2">
                       <QuestionStatusBadge status={q.status} />
+                      <WinnersBadge count={q.winners_count} />
                       {q.status === 'closed' && q.results_visible ? <span className="text-xs font-bold text-emerald-700">Publicada</span> : null}
                     </span>
                     <span className="block truncate font-bold">{q.title}</span>
@@ -222,6 +223,19 @@ function QuestionDetail({
 }) {
   const isDraft = q.status === 'draft';
   const openWithVotes = q.status === 'open' && votesCast > 0;
+  const multi = q.winners_count > 1;
+  const candidateCount = options.filter((o) => !o.is_blank).length;
+  const hasBlank = options.some((o) => o.is_blank);
+  // Misma regla que admin_open_question (la BD la vuelve a verificar).
+  const openBlocker = multi
+    ? !hasBlank
+      ? 'Falta la opción "Voto en blanco": agrégala en la lista de opciones.'
+      : candidateCount < 1
+        ? 'Agrega al menos 1 candidato además del "Voto en blanco".'
+        : null
+    : options.length < 2
+      ? 'Agrega al menos 2 opciones para poder abrir la votación.'
+      : null;
   // Edición de contenido: borrador, o abierta mientras NO tenga votos (la BD lo vuelve a verificar).
   const canEditContent = isDraft || (q.status === 'open' && !openWithVotes);
 
@@ -230,6 +244,7 @@ function QuestionDetail({
       title={
         <span className="flex flex-wrap items-center gap-2">
           <QuestionStatusBadge status={q.status} />
+          <WinnersBadge count={q.winners_count} />
           <span className="break-words">{q.title}</span>
         </span>
       }
@@ -242,7 +257,7 @@ function QuestionDetail({
           ) : null}
           {isDraft ? (
             <>
-              <Button variant="orange" size="sm" icon={<PlayIcon className="size-4" />} onClick={() => onLifecycle('open')} disabled={options.length < 2}>
+              <Button variant="orange" size="sm" icon={<PlayIcon className="size-4" />} onClick={() => onLifecycle('open')} disabled={openBlocker !== null}>
                 Abrir votación
               </Button>
               <Button variant="light" size="sm" icon={<ArchiveIcon className="size-4" />} onClick={() => onLifecycle('archive')}>
@@ -272,7 +287,7 @@ function QuestionDetail({
       }
     >
       <div className="space-y-5">
-        {isDraft && options.length < 2 ? <Notice tone="warning">Agrega al menos 2 opciones para poder abrir la votación.</Notice> : null}
+        {isDraft && openBlocker ? <Notice tone="warning">{openBlocker}</Notice> : null}
         {q.status === 'open' && !openWithVotes ? (
           <Notice tone="warning">Votación abierta sin votos aún: todavía puedes corregir textos y fotos. En cuanto llegue el primer voto, quedará bloqueada.</Notice>
         ) : null}
@@ -298,7 +313,8 @@ function QuestionDetail({
 
         {q.description ? <p className="text-sm leading-relaxed whitespace-pre-line text-neutral-700">{q.description}</p> : null}
 
-        <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
+        <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-3 xl:grid-cols-5">
+          <Meta label="Ganadores por voto" value={multi ? `${q.winners_count} (hasta ${q.winners_count} candidatos)` : '1'} />
           <Meta label="Tope por grupo" value={q.max_votes_per_group ? `${q.max_votes_per_group} votos` : 'Cupo del grupo'} />
           <Meta label="Votos habilitados" value={q.total_votes_enabled_snapshot?.toString() ?? '—'} />
           <Meta label="Orden" value={String(q.display_order)} />
@@ -307,7 +323,7 @@ function QuestionDetail({
 
         <div className="space-y-2">
           <h3 className="text-sm font-extrabold tracking-wide text-neutral-600 uppercase">Opciones</h3>
-          <OptionsEditor questionId={q.id} options={options} canEdit={canEditContent} canAddRemove={isDraft} onChanged={onChanged} />
+          <OptionsEditor questionId={q.id} winnersCount={q.winners_count} options={options} canEdit={canEditContent} canAddRemove={isDraft} onChanged={onChanged} />
         </div>
       </div>
     </Panel>

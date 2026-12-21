@@ -34,6 +34,8 @@ export const BallotOptionSchema = z.object({
   label: z.string(),
   image_path: z.string().nullable(),
   display_order: z.number().int(),
+  /** "Voto en blanco": recibe las selecciones no usadas de cada papeleta (máx. 1 por pregunta). */
+  is_blank: z.boolean().default(false),
 });
 export type BallotOption = z.infer<typeof BallotOptionSchema>;
 
@@ -43,6 +45,8 @@ export const OpenQuestionSchema = z.object({
   title: z.string(),
   description: z.string().nullable(),
   allow_repeat_option: z.boolean(),
+  /** x: selecciones por papeleta (candidatos distintos + blancos automáticos). */
+  winners_count: z.number().int().min(1).default(1),
   votes_quota: z.number().int(),
   votes_used: z.number().int(),
   votes_remaining: z.number().int(),
@@ -59,8 +63,9 @@ export const VoterContextSchema = z.object({
 });
 export type VoterContext = z.infer<typeof VoterContextSchema>;
 
-// ---------- cast_vote (§9.4) ----------
+// ---------- cast_ballot (§9.4) — solo datos del comprobante, nunca las opciones ----------
 export const CastVoteResultSchema = z.object({
+  ok: z.literal(true).optional(),
   receipt_code: z.string(),
   question_id: z.uuid(),
   vote_seq: z.number().int(),
@@ -86,10 +91,15 @@ export const ResultQuestionSchema = z.object({
   // El servidor solo devuelve 'open' y 'closed' (draft/archived nunca son públicas).
   status: z.enum(['open', 'closed']),
   results_visible: z.boolean(),
+  winners_count: z.number().int().min(1).default(1),
   opened_at: isoDate.nullable(),
   closed_at: isoDate.nullable(),
+  /** Papeletas emitidas (ballot_receipts), nunca filas de votes. */
   votes_cast: z.number().int(),
+  /** Papeletas habilitadas (snapshot), no multiplicadas por winners_count. */
   votes_enabled: z.number().int().nullable(),
+  /** Total de selecciones (= votes_cast × winners_count). SOLO cuando está publicada. */
+  selections_cast: z.number().int().optional(),
   groups_voted: z.number().int(),
   options: z.array(ResultOptionSchema),
 });

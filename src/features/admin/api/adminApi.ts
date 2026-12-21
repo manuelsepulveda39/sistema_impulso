@@ -144,17 +144,36 @@ export async function listOptions(): Promise<OptionRow[]> {
   return unwrap(OptionRowSchema.array(), res);
 }
 
-export async function createOption(questionId: string, label: string, displayOrder: number): Promise<OptionRow> {
+export async function createOption(questionId: string, label: string, displayOrder: number, isBlank = false): Promise<OptionRow> {
   const res = await db
     .from('question_options')
-    .insert({ question_id: questionId, label, display_order: displayOrder })
+    .insert({ question_id: questionId, label, display_order: displayOrder, is_blank: isBlank })
     .select(OPTION_COLUMNS)
     .abortSignal(timeout())
     .single();
   return unwrap(OptionRowSchema, res);
 }
 
-export async function updateOption(id: string, patch: { label?: string; image_path?: string | null }): Promise<OptionRow> {
+/** Texto por defecto de la opción blanca creada automáticamente. */
+export const BLANK_OPTION_LABEL = 'Voto en blanco';
+
+/**
+ * Multi-ganador: garantiza la opción "Voto en blanco" (is_blank) de la pregunta.
+ * Idempotente; el índice único parcial impide que existan dos.
+ */
+export async function ensureBlankOption(questionId: string): Promise<void> {
+  const res = await db
+    .from('question_options')
+    .select('display_order, is_blank')
+    .eq('question_id', questionId)
+    .abortSignal(timeout());
+  const rows = unwrap(z.array(z.object({ display_order: z.number().int(), is_blank: z.boolean() })), res);
+  if (rows.some((r) => r.is_blank)) return;
+  const lastOrder = rows.reduce((max, r) => Math.max(max, r.display_order), 0);
+  await createOption(questionId, BLANK_OPTION_LABEL, lastOrder + 1000, true);
+}
+
+export async function updateOption(id: string, patch: { label?: string; image_path?: string | null; is_blank?: boolean }): Promise<OptionRow> {
   const res = await db.from('question_options').update(patch).eq('id', id).select(OPTION_COLUMNS).abortSignal(timeout()).single();
   return unwrap(OptionRowSchema, res);
 }

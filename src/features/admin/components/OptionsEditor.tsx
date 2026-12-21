@@ -13,6 +13,8 @@ import { IconButton } from './AdminUi';
 
 interface Props {
   questionId: string;
+  /** winners_count de la pregunta: con > 1 la opción "Voto en blanco" es obligatoria. */
+  winnersCount: number;
   options: OptionRow[];
   /** Editar texto y fotos (borrador, o abierta sin votos). */
   canEdit: boolean;
@@ -21,8 +23,14 @@ interface Props {
   onChanged: () => void;
 }
 
-/** Opciones de una pregunta: texto, foto WebP opcional (option-images) y orden. */
-export function OptionsEditor({ questionId, options, canEdit, canAddRemove, onChanged }: Props) {
+/**
+ * Opciones de una pregunta: texto, foto WebP opcional (option-images) y orden.
+ * "Voto en blanco" (is_blank): máximo una por pregunta (índice único en BD). Obligatoria y no
+ * eliminable con winners_count > 1; opcional (marcable/desmarcable en borrador) con 1 ganador.
+ */
+export function OptionsEditor({ questionId, winnersCount, options, canEdit, canAddRemove, onChanged }: Props) {
+  const multi = winnersCount > 1;
+  const hasBlank = options.some((o) => o.is_blank);
   const { run, isPending } = useAction();
   const [newLabel, setNewLabel] = useState('');
   const [newError, setNewError] = useState<string | null>(null);
@@ -54,7 +62,32 @@ export function OptionsEditor({ questionId, options, canEdit, canAddRemove, onCh
 
   return (
     <div className="space-y-3">
-      {options.length === 0 ? <p className="text-sm text-neutral-500">Sin opciones todavía. Se necesitan al menos 2 para abrir la votación.</p> : null}
+      {multi ? (
+        <p className="rounded-xl bg-impulso-gold/10 px-3 py-2 text-sm text-neutral-700 ring-1 ring-impulso-gold/30">
+          Elección de <strong>{winnersCount} ganadores</strong>: cada voto marca hasta {winnersCount} candidatos distintos y lo no usado se
+          suma automáticamente a la opción <strong>«Voto en blanco»</strong> (obligatoria, puede llevar foto).
+        </p>
+      ) : (
+        <p className="text-xs text-neutral-500">Opcional: puedes marcar una opción como «Voto en blanco» (solo puede haber una).</p>
+      )}
+      {multi && !hasBlank && canAddRemove ? (
+        <Button
+          variant="gold"
+          size="sm"
+          icon={<PlusIcon className="size-4" />}
+          loading={isPending('blank')}
+          onClick={async () => {
+            if (await run('blank', () => api.ensureBlankOption(questionId), 'Opción «Voto en blanco» agregada.')) onChanged();
+          }}
+        >
+          Agregar «Voto en blanco»
+        </Button>
+      ) : null}
+      {options.length === 0 ? (
+        <p className="text-sm text-neutral-500">
+          Sin opciones todavía. {multi ? 'Se necesita al menos 1 candidato y el «Voto en blanco».' : 'Se necesitan al menos 2 para abrir la votación.'}
+        </p>
+      ) : null}
       <ol className="space-y-2">
         {options.map((option, index) => (
           <OptionRowEditor
@@ -64,6 +97,8 @@ export function OptionsEditor({ questionId, options, canEdit, canAddRemove, onCh
             total={options.length}
             canEdit={canEdit}
             canAddRemove={canAddRemove}
+            multi={multi}
+            canMarkBlank={canAddRemove && !hasBlank}
             busy={isPending('reorder')}
             onMove={(d) => void move(index, d)}
             onDelete={() => setToDelete(option)}
@@ -117,6 +152,8 @@ function OptionRowEditor({
   total,
   canEdit,
   canAddRemove,
+  multi,
+  canMarkBlank,
   busy,
   onMove,
   onDelete,
@@ -127,6 +164,9 @@ function OptionRowEditor({
   total: number;
   canEdit: boolean;
   canAddRemove: boolean;
+  multi: boolean;
+  /** Ninguna opción es blanca todavía y la pregunta está en borrador. */
+  canMarkBlank: boolean;
   busy: boolean;
   onMove: (delta: -1 | 1) => void;
   onDelete: () => void;
@@ -140,6 +180,13 @@ function OptionRowEditor({
   const dirty = label.trim() !== option.label;
   const imageUrl = preview ?? optionImageUrl(option.image_path);
   const uploading = isPending('image');
+  // Con varios ganadores la opción blanca es obligatoria: no se elimina ni se desmarca.
+  const blankLocked = option.is_blank && multi;
+
+  async function setBlank(value: boolean) {
+    if (await run('blank', () => api.updateOption(option.id, { is_blank: value }), value ? 'Marcada como «Voto en blanco».' : 'Ya no es «Voto en blanco».'))
+      onChanged();
+  }
 
   async function saveLabel() {
     const parsed = OptionLabelSchema.safeParse(label);
@@ -181,6 +228,11 @@ function OptionRowEditor({
       </div>
 
       <div className="min-w-0 flex-1 space-y-1.5">
+        {option.is_blank ? (
+          <span className="inline-flex rounded-full bg-impulso-purple px-2 py-0.5 text-[11px] font-extrabold tracking-wide text-white uppercase">
+            Voto en blanco
+          </span>
+        ) : null}
         <div className="flex gap-2">
           <input
             aria-label={`Texto de la opción ${index + 1}`}
@@ -215,6 +267,16 @@ function OptionRowEditor({
               </button>
             ) : null}
             <span className="text-neutral-500">Se convierte a WebP ≤ 600×600 px antes de subir.</span>
+            {canMarkBlank && !option.is_blank ? (
+              <button type="button" className="font-bold text-impulso-purple underline-offset-2 hover:underline" disabled={isPending('blank')} onClick={() => void setBlank(true)}>
+                Marcar como «Voto en blanco»
+              </button>
+            ) : null}
+            {option.is_blank && canAddRemove && !multi ? (
+              <button type="button" className="font-bold text-neutral-600 underline-offset-2 hover:underline" disabled={isPending('blank')} onClick={() => void setBlank(false)}>
+                Quitar marca de blanco
+              </button>
+            ) : null}
           </div>
         ) : null}
       </div>
@@ -227,8 +289,12 @@ function OptionRowEditor({
           <IconButton label="Bajar" onClick={() => onMove(1)} disabled={busy || index === total - 1}>
             <ArrowDownIcon className="size-4" />
           </IconButton>
-          <IconButton label={`Eliminar opción ${option.label}`} onClick={onDelete}>
-            <TrashIcon className="size-4 text-red-700" />
+          <IconButton
+            label={blankLocked ? 'El «Voto en blanco» es obligatorio en elecciones de varios ganadores' : `Eliminar opción ${option.label}`}
+            onClick={onDelete}
+            disabled={blankLocked}
+          >
+            <TrashIcon className={blankLocked ? 'size-4 text-neutral-400' : 'size-4 text-red-700'} />
           </IconButton>
         </div>
       ) : null}

@@ -27,6 +27,7 @@ Sistema IMPULSO permite que rovers y futuros nómadas voten en tiempo real duran
 ## Funcionalidades principales
 
 - **Votaciones en vivo con multi-voto:** cada grupo tiene un cupo (`votes_allowed`) y vota **una opción a la vez** hasta agotarlo, con comprobante por cada voto ("Voto 1 de 2 registrado").
+- **Elecciones de múltiples ganadores (v0.6.0):** cada pregunta define `winners_count` (X). Cada voto del cupo es **una papeleta** donde se marcan hasta X candidatos distintos; lo no usado se suma automáticamente a la opción **"Voto en blanco"** (`is_blank`). Se envía con la RPC `cast_ballot`, con confirmación previa en pantalla. Ver [ARCHITECTURE.md §7.3.1](ARCHITECTURE.md#731-elecciones-de-múltiples-ganadores-v060).
 - **Ingreso sin cuentas:** los votantes usan un código único entregado personalmente a su delegación.
 - **Resultados protegidos en servidor:** mientras una votación está abierta solo se ve la participación ("38 de 55 votos emitidos"); los conteos por opción se revelan únicamente al cerrar y publicar.
 - **Orden del día** de consulta pública.
@@ -222,6 +223,18 @@ Operación el día del evento: **[`docs/RUNBOOK_ASAMBLEA.md`](./docs/RUNBOOK_ASA
 
 Se ejecuta **solo contra el proyecto de staging** (mismo esquema: migraciones + Edge Functions), nunca contra producción.
 
+### Migración pendiente en producción: `20261221120000_multi_winner_ballots.sql` (v0.6.0)
+
+Aplicada y probada **solo en staging** (pgTAP 33/33 + 41/41, estrés multi-ganador 47/47 y regresión 25/25). Para producción, **solo con aprobación de la comisión** y sin ninguna votación abierta:
+
+```bash
+cat supabase/.temp/project-ref               # debe ser el ref de producción (sistema_impulso)
+npx supabase db push --remote --dry-run      # debe listar SOLO 20261221120000_multi_winner_ballots.sql
+npx supabase db push --remote                # aplica la migración al proyecto vinculado (producción)
+```
+
+Después: `npm run gen:types` (los tipos ya están generados desde staging y deben salir idénticos) y desplegar el frontend (Cloudflare Pages) **en la misma ventana**: el frontend nuevo usa `cast_ballot`, que no existe antes de la migración. Las Edge Functions no cambian.
+
 ### Entorno permanente de staging
 
 El proyecto Supabase de pruebas (`sistema-impulso-stress`, ref en `.env.stress`) **se conserva como staging permanente**:
@@ -235,6 +248,8 @@ El proyecto Supabase de pruebas (`sistema-impulso-stress`, ref en `.env.stress`)
 3. `node scripts/stress-test.mjs --mode=run --confirm --groups=60 --votes-per-group=2 --wave-size=40` → corrida real.
 
 El script aborta antes de cualquier petición si el destino coincide con la lista bloqueada, con `VITE_SUPABASE_URL` (`.env`/`.env.local`) o con el proyecto vinculado en `supabase/.temp/`. Prueba: oleada concurrente de `cast_vote`, intentos simultáneos del mismo código (`FOR UPDATE` → `NO_VOTES_REMAINING`), reintentos con el mismo `client_request_id` (mismo comprobante), lectores de `get_results_summary` sin fugas, monitor `admin_get_live_participation`, escucha Realtime, voto tardío y verificación matemática. Reporta p50/p95/p99/máx. por operación. Al final desactiva los grupos `[STRESS-…]`.
+
+**Multi-ganador:** `node scripts/stress-test.mjs --mode=run --confirm --winners=5 --candidates=20 --groups=40 --votes-per-group=2 --wave-size=40` → 80 papeletas / 400 selecciones con combinaciones 5/5, 3+2, 1+4, 0+5, repeticiones entre papeletas, rechazos esperados (`DUPLICATE_OPTION_IN_BALLOT`, `TOO_MANY_SELECTIONS`, blanco dentro de `p_option_ids`, `USE_CAST_BALLOT`), contención e idempotencia; verifica `comprobantes = votes_cast`, `suma = selections_cast = papeletas × X`, conteo exacto por opción, 1 aviso Realtime por papeleta y, al final, la regresión de 1 ganador (Sí/No y con blanco). Los grupos de contención/idempotencia salen de `--groups`.
 
 > Desde una sola IP local, `validate-voter-code` tolera **20 fallos/min y 100/h** (solo cuentan los códigos inválidos); el script usa 4 inválidos por corrida.
 

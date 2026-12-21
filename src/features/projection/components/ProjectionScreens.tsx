@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { brandAssets } from '@/assets';
+import { optionPercent, selectionsTotal, splitOptions } from '@/lib/results';
 import { optionImageUrl } from '@/lib/storage';
-import type { AgendaItem, ResultQuestion } from '@/lib/validation/schemas';
+import type { AgendaItem, ResultOption, ResultQuestion } from '@/lib/validation/schemas';
 
 const num = new Intl.NumberFormat('es-CO');
 const pct = new Intl.NumberFormat('es-CO', { style: 'percent', maximumFractionDigits: 1 });
@@ -64,10 +65,17 @@ export function OpenVoteScreen({ question, voteUrl }: { question: ResultQuestion
     <div className="flex size-full flex-col">
       <StageHeader />
       <div className="flex flex-1 flex-col justify-center gap-[3.5cqh] px-[6cqw]">
-        <p className="flex items-center gap-[1cqw] self-start rounded-full bg-impulso-orange px-[1.8cqw] py-[0.9cqh] text-[1.8cqw] font-extrabold uppercase text-shadow-soft">
-          <span className="size-[1.1cqw] animate-pulse rounded-full bg-white" aria-hidden="true" />
-          Votación abierta
-        </p>
+        <div className="flex flex-wrap items-center gap-[1.2cqw]">
+          <p className="flex items-center gap-[1cqw] rounded-full bg-impulso-orange px-[1.8cqw] py-[0.9cqh] text-[1.8cqw] font-extrabold uppercase text-shadow-soft">
+            <span className="size-[1.1cqw] animate-pulse rounded-full bg-white" aria-hidden="true" />
+            Votación abierta
+          </p>
+          {question.winners_count > 1 ? (
+            <p className="rounded-full border-[0.2cqw] border-white/80 px-[1.6cqw] py-[0.8cqh] text-[1.7cqw] font-extrabold uppercase">
+              Elección de {question.winners_count} ganadores
+            </p>
+          ) : null}
+        </div>
         <h1 className="line-clamp-3 text-[3.8cqw] leading-[1.12] font-extrabold text-balance break-words text-shadow-soft">{question.title}</h1>
 
         <div className="flex items-end gap-[2cqw]" aria-live="polite">
@@ -96,11 +104,34 @@ export function OpenVoteScreen({ question, voteUrl }: { question: ResultQuestion
 // ---------------------------------------------------------------------
 // 3. Resultados revelados (closed + results_visible)
 // ---------------------------------------------------------------------
+/** Densidad según cantidad de opciones: 1 columna (≤ 6), 2 (7–14), 3 compactas (15+). */
+function densityFor(count: number) {
+  if (count >= 15) return { cols: 3, text: 'text-[1.2cqw]', bar: 'h-[1.3cqh]', photo: 'size-[4.6cqh]', gap: 'gap-x-[2.2cqw] gap-y-[0.9cqh]' } as const;
+  if (count >= 7) return { cols: 2, text: 'text-[1.55cqw]', bar: 'h-[1.8cqh]', photo: 'size-[6cqh]', gap: 'gap-x-[3cqw] gap-y-[1.2cqh]' } as const;
+  return { cols: 1, text: 'text-[2.2cqw]', bar: 'h-[3.4cqh]', photo: 'size-[10cqh]', gap: 'gap-[2.2cqh]' } as const;
+}
+
+type Density = ReturnType<typeof densityFor>;
+
 export function ResultsScreen({ question }: { question: ResultQuestion }) {
-  const total = question.options.reduce((s, o) => s + (o.votes ?? 0), 0);
-  const max = Math.max(1, ...question.options.map((o) => o.votes ?? 0));
-  const many = question.options.length > 6;
+  const multi = question.winners_count > 1;
+  const { candidates, blank } = multi ? splitOptions(question.options) : { candidates: question.options, blank: null };
+  const density = densityFor(question.options.length);
   const withPhotos = question.options.some((o) => o.image_path);
+  const rows = Math.ceil(candidates.length / density.cols);
+
+  // 1 ganador (sin cambios): ancho relativo al líder y % sobre el total.
+  // Multi-ganador: candidatos sobre papeletas y blanco sobre selecciones (nunca > 100 %).
+  const total = question.options.reduce((s, o) => s + (o.votes ?? 0), 0);
+  const max = Math.max(1, ...candidates.map((o) => o.votes ?? 0));
+  // Multi-ganador: se resaltan los X más votados (incluye empates en el corte).
+  const cutoff = multi ? (candidates[Math.min(question.winners_count, candidates.length) - 1]?.votes ?? 0) : max;
+  const measure = (o: ResultOption) => {
+    const votes = o.votes ?? 0;
+    if (!multi) return { share: total > 0 ? votes / total : 0, width: (votes / max) * 100 };
+    const percent = optionPercent(question, o);
+    return { share: percent / 100, width: percent };
+  };
 
   // Revelación: las barras arrancan en 0 y crecen al montar (o al cambiar de pregunta).
   const [revealed, setRevealed] = useState(false);
@@ -112,54 +143,118 @@ export function ResultsScreen({ question }: { question: ResultQuestion }) {
   return (
     <div className="flex size-full flex-col">
       <StageHeader />
-      <div className="flex flex-1 flex-col gap-[2.4cqh] px-[5cqw] pt-[2.5cqh] pb-[2cqh]">
-        <div className="space-y-[1cqh]">
-          <p className="self-start text-[1.6cqw] font-extrabold tracking-wider text-impulso-gold uppercase">Resultados</p>
-          <h1 className="line-clamp-2 text-[3cqw] leading-tight font-extrabold text-balance break-words text-shadow-soft">{question.title}</h1>
+      <div className="flex min-h-0 flex-1 flex-col gap-[2cqh] px-[5cqw] pt-[2.2cqh] pb-[1.8cqh]">
+        <div className="space-y-[0.8cqh]">
+          <p className="flex items-center gap-[1.2cqw] text-[1.6cqw] font-extrabold tracking-wider text-impulso-gold uppercase">
+            Resultados
+            {multi ? (
+              <span className="rounded-full border-[0.15cqw] border-white/70 px-[1cqw] py-[0.3cqh] text-[1.2cqw] text-white">
+                {question.winners_count} cupos a elegir
+              </span>
+            ) : null}
+          </p>
+          <h1 className={`${density.cols > 1 ? 'line-clamp-1 text-[2.5cqw]' : 'line-clamp-2 text-[3cqw]'} leading-tight font-extrabold text-balance break-words text-shadow-soft`}>
+            {question.title}
+          </h1>
         </div>
 
-        <ol className={`flex flex-1 flex-col justify-center ${many ? 'gap-[1.2cqh]' : 'gap-[2.2cqh]'}`}>
-          {question.options.map((o, index) => {
+        <ol
+          className={`grid min-h-0 flex-1 content-center ${density.gap} ${density.cols > 1 ? 'grid-flow-col' : ''}`}
+          style={{
+            gridTemplateColumns: `repeat(${density.cols}, minmax(0, 1fr))`,
+            gridTemplateRows: density.cols > 1 ? `repeat(${rows}, auto)` : undefined,
+          }}
+        >
+          {candidates.map((o, index) => {
             const votes = o.votes ?? 0;
-            const share = total > 0 ? votes / total : 0;
-            const url = optionImageUrl(o.image_path);
-            const isTop = votes === max && votes > 0;
+            const { share, width } = measure(o);
             return (
-              <li key={o.id} className="flex items-center gap-[1.6cqw]">
-                {withPhotos ? (
-                  <span className={`${many ? 'size-[6cqh]' : 'size-[10cqh]'} shrink-0 overflow-hidden rounded-[0.8cqw] bg-black/30 ring-[0.2cqw] ring-white/30`}>
-                    {url ? <img src={url} alt="" className="size-full object-cover" /> : null}
-                  </span>
-                ) : null}
-                <div className="min-w-0 flex-1 space-y-[0.6cqh]">
-                  <div className="flex items-baseline justify-between gap-[2cqw]">
-                    <span className={`${many ? 'text-[1.7cqw]' : 'text-[2.2cqw]'} truncate font-extrabold text-shadow-soft`}>{o.label}</span>
-                    <span className={`${many ? 'text-[1.7cqw]' : 'text-[2.2cqw]'} shrink-0 font-extrabold tabular-nums`}>
-                      {num.format(votes)} <span className="text-white/75">· {pct.format(share)}</span>
-                    </span>
-                  </div>
-                  <div className={`${many ? 'h-[2.2cqh]' : 'h-[3.4cqh]'} overflow-hidden rounded-full bg-black/35`}>
-                    <div
-                      className={`h-full rounded-full transition-[width] ease-out ${isTop ? 'bg-impulso-orange' : 'bg-impulso-gold'}`}
-                      style={{
-                        width: revealed ? `${(votes / max) * 100}%` : '0%',
-                        transitionDuration: '1400ms',
-                        transitionDelay: `${index * 120}ms`,
-                      }}
-                    />
-                  </div>
-                </div>
-              </li>
+              <ResultBar
+                key={o.id}
+                option={o}
+                density={density}
+                withPhoto={withPhotos}
+                share={share}
+                width={revealed ? width : 0}
+                highlight={votes > 0 && (multi ? votes >= cutoff : votes === max)}
+                delay={index * (density.cols > 1 ? 50 : 120)}
+              />
             );
           })}
         </ol>
+
+        {blank ? (
+          <div className="rounded-[1cqw] border-[0.15cqw] border-dashed border-white/50 bg-black/20 px-[1.6cqw] py-[1cqh]">
+            <ul>
+              <ResultBar
+                option={blank}
+                density={densityFor(Math.min(question.options.length, 14))}
+                withPhoto={false}
+                share={measure(blank).share}
+                width={revealed ? measure(blank).width : 0}
+                highlight={false}
+                delay={candidates.length * 50}
+                note={`de ${num.format(selectionsTotal(question))} selecciones`}
+                muted
+              />
+            </ul>
+          </div>
+        ) : null}
       </div>
       <footer className="flex items-center justify-between bg-impulso-olive-dark px-[5cqw] py-[1.8cqh] text-[2cqw] font-extrabold text-shadow-soft">
         <span>
           {num.format(question.votes_cast)} de {num.format(question.votes_enabled ?? question.votes_cast)} votos emitidos
+          {multi ? (
+            <span className="ml-[1.4cqw] text-[1.4cqw] font-bold text-white/85">
+              · {num.format(selectionsTotal(question))} selecciones ({question.winners_count} por voto)
+            </span>
+          ) : null}
         </span>
         <span className="text-[1.5cqw] font-bold text-white/85">Votación cerrada · resultados oficiales</span>
       </footer>
     </div>
+  );
+}
+
+interface ResultBarProps {
+  option: ResultOption;
+  density: Density;
+  withPhoto: boolean;
+  share: number;
+  /** Ancho de la barra en % (0 antes de la animación de revelado). */
+  width: number;
+  highlight: boolean;
+  delay: number;
+  note?: string;
+  muted?: boolean;
+}
+
+function ResultBar({ option, density, withPhoto, share, width, highlight, delay, note, muted = false }: ResultBarProps) {
+  const url = optionImageUrl(option.image_path);
+  return (
+    <li className="flex min-w-0 items-center gap-[1.2cqw]">
+      {withPhoto ? (
+        <span className={`${density.photo} shrink-0 overflow-hidden rounded-[0.8cqw] bg-black/30 ring-[0.2cqw] ring-white/30`}>
+          {url ? <img src={url} alt="" className="size-full object-cover" /> : null}
+        </span>
+      ) : null}
+      <div className="min-w-0 flex-1 space-y-[0.5cqh]">
+        <div className="flex items-baseline justify-between gap-[1.4cqw]">
+          <span className={`${density.text} truncate font-extrabold text-shadow-soft`}>
+            {option.label}
+            {note ? <span className="ml-[0.8cqw] text-[0.75em] font-bold text-white/70">{note}</span> : null}
+          </span>
+          <span className={`${density.text} shrink-0 font-extrabold tabular-nums`}>
+            {num.format(option.votes ?? 0)} <span className="text-white/75">· {pct.format(share)}</span>
+          </span>
+        </div>
+        <div className={`${density.bar} overflow-hidden rounded-full bg-black/35`}>
+          <div
+            className={`h-full rounded-full transition-[width] ease-out ${muted ? 'bg-white/70' : highlight ? 'bg-impulso-orange' : 'bg-impulso-gold'}`}
+            style={{ width: `${Math.min(100, width)}%`, transitionDuration: '1400ms', transitionDelay: `${delay}ms` }}
+          />
+        </div>
+      </div>
+    </li>
   );
 }

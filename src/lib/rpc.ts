@@ -85,20 +85,25 @@ export async function getVoterContext(sessionToken: string): Promise<VoterContex
   return parseOrThrow(VoterContextSchema, data);
 }
 
-export interface CastVoteInput {
+export interface CastBallotInput {
   sessionToken: string;
   questionId: string;
-  optionId: string;
+  /**
+   * Candidatos elegidos (distintos, nunca la opción "Voto en blanco"). El servidor completa
+   * las `winners_count − n` selecciones restantes como voto en blanco. `[]` = papeleta en blanco.
+   */
+  optionIds: string[];
   /** Reutilizar el MISMO id en reintentos tras un fallo de red (idempotencia, §10.2). */
   clientRequestId: string;
 }
 
-export async function castVote(input: CastVoteInput): Promise<CastVoteResult> {
+/** Una papeleta completa (cast_ballot): 1 comprobante, winners_count selecciones anónimas. */
+export async function castBallot(input: CastBallotInput): Promise<CastVoteResult> {
   const { data, error, status } = await supabase
-    .rpc('cast_vote', {
+    .rpc('cast_ballot', {
       p_session_token: input.sessionToken,
       p_question_id: input.questionId,
-      p_option_id: input.optionId,
+      p_option_ids: input.optionIds,
       p_client_request_id: input.clientRequestId,
     })
     .abortSignal(AbortSignal.timeout(REQUEST_TIMEOUT_MS));
