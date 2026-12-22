@@ -3,19 +3,23 @@ import { ChevronLeftIcon, ChevronRightIcon, FullscreenIcon, LiveIcon } from '@/c
 import { cn } from '@/lib/cn';
 import { useLiveChannel, type LiveEvent, type LiveStatus } from '@/lib/hooks/useLiveChannel';
 import { usePolling } from '@/lib/hooks/usePolling';
-import { getProjectionState, getResultsSummary } from '@/lib/rpc';
+import { getFloorQueueState, getProjectionState, getResultsSummary } from '@/lib/rpc';
 import { supabase } from '@/lib/supabase';
 import type { ResultQuestion } from '@/lib/validation/schemas';
-import { AgendaScreen, OpenVoteScreen, ResultsScreen, WaitingScreen } from '../components/ProjectionScreens';
+import { AgendaScreen, FloorQueueScreen, OpenVoteScreen, ResultsScreen, WaitingScreen } from '../components/ProjectionScreens';
 import { ProjectionLayout } from '../layout/ProjectionLayout';
 
 const fetchSummary = () => getResultsSummary();
+/** Vista pública de la cola (sin token): nunca incluye datos de sesión. */
+const fetchFloor = () => getFloorQueueState(null);
 
 /** 'auto' = votación abierta si existe; si no, pantalla de espera. Otro valor = id de un resultado revelado. */
 type Slide = 'auto' | string;
 
-/** Avisos que cambian el modo o el punto activo (el resto son de votaciones). */
+/** Avisos que cambian el modo o el punto activo. */
 const PROJECTION_EVENTS = new Set(['projection_state', 'agenda']);
+/** Avisos de la cola de la palabra. */
+const FLOOR_EVENTS = new Set(['floor_queue', 'floor_settings']);
 
 /**
  * /proyeccion — solo lectura, sin login (cliente público, sin sesión de Auth).
@@ -23,24 +27,33 @@ const PROJECTION_EVENTS = new Set(['projection_state', 'agenda']);
  * nunca envía conteos sin publicar) + Realtime con re-fetch al quedar SUBSCRIBED + polling
  * de respaldo cada 3 s (ambos pausados con la pestaña oculta).
  *
- * show_voting = false → Orden del día (punto activo o espera limpia), SIN datos de votación.
- * show_voting = true  → votación abierta / resultados revelados / espera (comportamiento previo).
+ * mode (v0.9.0), estricto:
+ *   agenda      → Orden del día (punto activo o espera limpia), SIN datos de votación.
+ *   voting      → votación abierta / resultados revelados / espera.
+ *   floor_queue → Orden de la palabra (quién habla + primeros 5 en espera), SIN datos de votación.
  */
 export function ProjectionPage() {
   const { data, refresh } = usePolling(fetchSummary, { intervalMs: 3_000 });
   const projection = usePolling(getProjectionState, { intervalMs: 3_000 });
+  const floor = usePolling(fetchFloor, { intervalMs: 3_000 });
   const refreshProjection = projection.refresh;
+  const refreshFloor = floor.refresh;
   const onSignal = useCallback(
     (reason: 'subscribed' | LiveEvent) => {
-      if (reason === 'subscribed' || PROJECTION_EVENTS.has(reason.event)) void refreshProjection();
-      if (reason === 'subscribed' || !PROJECTION_EVENTS.has(reason.event)) void refresh();
+      const all = reason === 'subscribed';
+      const event = all ? '' : reason.event;
+      if (all || PROJECTION_EVENTS.has(event)) void refreshProjection();
+      if (all || FLOOR_EVENTS.has(event)) void refreshFloor();
+      // Cualquier otro aviso (participación, estado de preguntas…) refresca votaciones.
+      if (all || !(PROJECTION_EVENTS.has(event) || FLOOR_EVENTS.has(event))) void refresh();
     },
-    [refresh, refreshProjection],
+    [refresh, refreshProjection, refreshFloor],
   );
   const liveStatus = useLiveChannel(supabase, { onSignal });
   // Hasta conocer el modo (primera carga) se trata como Orden del día: nunca se
   // muestra una votación que el operador no haya decidido proyectar.
-  const showVoting = projection.data?.show_voting ?? false;
+  const mode = projection.data?.mode ?? 'agenda';
+  const showVoting = mode === 'voting';
   const activeItem = projection.data?.active_agenda_item ?? null;
 
   const [slide, setSlide] = useState<Slide>('auto');
@@ -71,7 +84,10 @@ export function ProjectionPage() {
   const voteUrl = `${window.location.host}/votar`;
   let screen;
   let screenKey: string;
-  if (!showVoting) {
+  if (mode === 'floor_queue') {
+    screen = <FloorQueueScreen state={floor.data ?? null} />;
+    screenKey = 'floor';
+  } else if (!showVoting) {
     screen = activeItem ? <AgendaScreen item={activeItem} /> : <WaitingScreen />;
     screenKey = `agenda-${activeItem?.id ?? 'none'}`;
   } else if (selected) {
@@ -92,7 +108,7 @@ export function ProjectionPage() {
           status={liveStatus}
           canStep={showVoting && order.length > 1}
           position={showVoting ? `${order.indexOf(current) + 1} / ${order.length}` : ''}
-          label={!showVoting ? 'Orden del día' : selected ? 'Resultado' : open ? 'Votación en vivo' : 'En espera'}
+          label={mode === 'floor_queue' ? 'Orden de la palabra' : !showVoting ? 'Orden del día' : selected ? 'Resultado' : open ? 'Votación en vivo' : 'En espera'}
           onPrev={() => step(-1)}
           onNext={() => step(1)}
           onLive={() => setSlide('auto')}

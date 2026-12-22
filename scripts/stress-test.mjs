@@ -297,7 +297,7 @@ async function main() {
   if (!check(created.status === 200 && created.json?.groups?.length === defs.length, `crear ${defs.length} grupos en una llamada (${Math.round(created.ms)} ms)`, { status: created.status, code: created.code })) return;
   const groups = created.json.groups.map((g2, i) => ({ ...defs[i], id: g2.id, code: g2.code, quota: g2.votesAllowed, accepted: 0, token: null }));
   groupIds = groups.map((x) => x.id);
-  check(groups.every((x) => /^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/.test(x.code)), 'todos los códigos con formato XXXX-XXXX (en memoria, no se imprimen)');
+  check(groups.every((x) => typeof x.code === 'string' && /^[0-9]{4}$/.test(x.code)), 'todos los códigos son texto de 4 dígitos ^[0-9]{4}$ (en memoria, no se imprimen)');
 
   // 3) Login de votantes por lotes + inválidos
   console.log('\n[3] Login de votantes (validate-voter-code)');
@@ -308,9 +308,12 @@ async function main() {
   const loggedIn = groups.filter((x) => x.token).length;
   check(loggedIn === groups.length, `${loggedIn}/${groups.length} votantes ingresaron (lotes de 20)`);
   // Inválidos aislados: cuentan para el límite 20 fallos/min y 100/h POR IP (aquí todo sale de una IP).
-  const bogus = ['ZZZZ-ZZZZ', 'AAAA-2222', 'HHHH-7777', 'QQQQ-9999'];
+  // v0.9.0: 2 de formato viejo (rechazados sin tocar la BD) + 2 de 4 dígitos que no son de ningún grupo de la
+  // corrida. Solo los de 4 dígitos consumen el rate limit por IP (12 fallos/min, 50/h): no superar ~10 por corrida.
+  const taken = new Set(groups.map((x) => x.code));
+  const bogus = ['ZZZZ-ZZZZ', 'AAAA2222', ...['9137', '6280', '3519', '8402'].filter((c) => !taken.has(c)).slice(0, 2)];
   const inv = await Promise.all(bogus.map((c) => http('fn.validate-voter-code(inválido)', '/functions/v1/validate-voter-code', { body: { code: c }, expect: 'INVALID_CODE' })));
-  check(inv.every((r) => r.status === 401 && r.code === 'INVALID_CODE'), `${bogus.length} códigos inválidos → 401 INVALID_CODE (consumen cupo del rate limit por IP: 20/min, 100/h)`, inv.map((r) => r.code));
+  check(inv.every((r) => r.status === 401 && r.code === 'INVALID_CODE'), `${bogus.length} códigos inválidos → 401 INVALID_CODE (formato viejo + 4 dígitos inexistentes; rate limit por IP: 12/min, 50/h)`, inv.map((r) => r.code));
 
   // 4) Pregunta + 3 opciones + abrir
   console.log(`\n[4] Pregunta [${cfg.label}] con 3 opciones`);

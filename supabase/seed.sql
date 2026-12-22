@@ -5,17 +5,17 @@
 --
 -- Los hashes usan el secreto LOCAL de supabase/functions/.env.example:
 --   CODE_HMAC_SECRET=local-dev-only-not-for-production-0123456789
--- Códigos de prueba: PRUE-BA22 (2 votos) · PRUE-BA33 (1 voto) · PRUE-BA44 (inactivo)
+-- Códigos de prueba (v0.9.0, 4 dígitos): 4827 (2 votos) · 7391 (1 voto) · 5164 (inactivo)
 -- NUNCA poner aquí códigos reales del evento.
 -- =====================================================================
 
 insert into public.voter_groups (name, votes_allowed, is_active, code_hash) values
   ('Región Antioquia Scout (prueba)', 2, true,
-   encode(extensions.hmac('voter-code:v1:PRUEBA22', 'local-dev-only-not-for-production-0123456789', 'sha256'), 'hex')),
+   encode(extensions.hmac('voter-code:v1:4827', 'local-dev-only-not-for-production-0123456789', 'sha256'), 'hex')),
   ('Región Prueba Un Voto', 1, true,
-   encode(extensions.hmac('voter-code:v1:PRUEBA33', 'local-dev-only-not-for-production-0123456789', 'sha256'), 'hex')),
+   encode(extensions.hmac('voter-code:v1:7391', 'local-dev-only-not-for-production-0123456789', 'sha256'), 'hex')),
   ('Región Prueba Inactiva', 1, false,
-   encode(extensions.hmac('voter-code:v1:PRUEBA44', 'local-dev-only-not-for-production-0123456789', 'sha256'), 'hex'));
+   encode(extensions.hmac('voter-code:v1:5164', 'local-dev-only-not-for-production-0123456789', 'sha256'), 'hex'));
 
 insert into public.agenda_items (title, description, start_label, status, display_order) values
   ('Instalación de la Asamblea', 'Verificación de quórum y bienvenida.', '8:00 a. m.', 'done', 10),

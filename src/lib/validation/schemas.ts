@@ -122,8 +122,19 @@ export const AgendaItemSchema = z.object({
 export type AgendaItem = z.infer<typeof AgendaItemSchema>;
 
 // ---------- get_projection_state() (§7.7) ----------
+/** v0.9.0 · Qué muestra /proyeccion: Orden del día | Votaciones | Orden de la palabra. */
+export const ProjectionModeSchema = z.enum(['agenda', 'voting', 'floor_queue']);
+export type ProjectionMode = z.infer<typeof ProjectionModeSchema>;
+
+export const PROJECTION_MODE_LABEL: Record<ProjectionMode, string> = {
+  agenda: 'Orden del día',
+  voting: 'Votaciones',
+  floor_queue: 'Orden de la palabra',
+};
+
 export const ProjectionStateSchema = z.object({
-  /** false = /proyeccion muestra el Orden del día; true = muestra las votaciones. */
+  mode: ProjectionModeSchema,
+  /** Compatibilidad: siempre (mode = 'voting'). */
   show_voting: z.boolean(),
   updated_at: z.string().nullable(),
   active_agenda_item: AgendaItemSchema.nullable(),
@@ -168,28 +179,17 @@ export const RequestFloorResultSchema = z.object({
 });
 export type RequestFloorResult = z.infer<typeof RequestFloorResultSchema>;
 
-// ---------- Formulario de código (§12.3: 8 caracteres, alfabeto sin ambigüedad) ----------
-export const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+// ---------- Formulario de código (§12.3, v0.9.0: 4 dígitos numéricos) ----------
+export const VOTER_CODE_LENGTH = 4;
+export const VOTER_CODE_RE = /^[0-9]{4}$/;
 
-/** Normaliza igual que el servidor: mayúsculas, sin espacios/guiones/puntos/guion bajo. */
-export function normalizeVoterCode(input: string): string {
-  return input.toUpperCase().replace(/[\s\-_.]/g, '');
-}
-
-/** Presenta como XXXX-XXXX mientras se escribe. */
+/** Solo dígitos, máximo 4 (al escribir o pegar). Es texto: "0482" conserva el cero inicial. */
 export function formatVoterCodeInput(input: string): string {
-  const clean = normalizeVoterCode(input).slice(0, 8);
-  return clean.length > 4 ? `${clean.slice(0, 4)}-${clean.slice(4)}` : clean;
+  return input.replace(/\D/g, '').slice(0, VOTER_CODE_LENGTH);
 }
 
+/** Igual que el servidor: sin espacios y exactamente 4 dígitos. */
 export const VoterCodeFormSchema = z
   .string()
-  .transform(normalizeVoterCode)
-  .pipe(
-    z
-      .string()
-      .length(8, 'El código tiene 8 caracteres (formato XXXX-XXXX).')
-      .refine((c) => [...c].every((ch) => CODE_ALPHABET.includes(ch)), {
-        message: 'El código no usa las letras O, I, L ni los números 0 y 1. Revísalo.',
-      }),
-  );
+  .transform((v) => v.replace(/\s+/g, ''))
+  .pipe(z.string().regex(VOTER_CODE_RE, 'El código tiene 4 dígitos (por ejemplo 0482).'));

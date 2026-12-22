@@ -74,7 +74,7 @@ export function CodeEntryForm({ notice, title = 'Votaciones' }: { notice?: strin
 
       <form onSubmit={onSubmit} noValidate className="space-y-4">
         <label htmlFor={inputId} className="sr-only">
-          Ingresa tu código de votación
+          Ingresa tu código de 4 dígitos
         </label>
         <input
           id={inputId}
@@ -84,20 +84,21 @@ export function CodeEntryForm({ notice, title = 'Votaciones' }: { notice?: strin
             setValue(formatVoterCodeInput(e.target.value));
             if (error && !cooldownUntil) setError(null);
           }}
-          placeholder="Ingresa tu código de votación"
-          inputMode="text"
-          autoCapitalize="characters"
-          autoComplete="off"
+          placeholder="Ingresa tu código de 4 dígitos"
+          type="text"
+          inputMode="numeric"
+          pattern="[0-9]*"
+          autoComplete="one-time-code"
           autoCorrect="off"
           spellCheck={false}
           enterKeyHint="go"
-          maxLength={12}
+          maxLength={4}
           aria-describedby={hintId}
           aria-invalid={error ? true : undefined}
-          className="text-legible block min-h-16 w-full rounded-[22px] border-2 border-transparent bg-impulso-gold px-4 py-4 text-center text-[1.7rem] font-bold tracking-[0.14em] text-white uppercase shadow-card transition-colors placeholder:text-base placeholder:font-medium placeholder:tracking-normal placeholder:text-white/85 placeholder:normal-case placeholder:italic focus:border-white focus:outline-none aria-invalid:border-impulso-orange lg:min-h-[4.5rem]"
+          className="text-legible block min-h-16 w-full rounded-[22px] border-2 border-transparent bg-impulso-gold px-4 py-4 text-center text-[1.7rem] font-bold tracking-[0.5em] tabular-nums text-white shadow-card transition-colors placeholder:text-base placeholder:font-medium placeholder:tracking-normal placeholder:text-white/85 placeholder:normal-case placeholder:italic focus:border-white focus:outline-none aria-invalid:border-impulso-orange lg:min-h-[4.5rem]"
         />
         <p id={hintId} className="text-xs text-white/75">
-          Formato XXXX-XXXX · puedes pegarlo con o sin guion, sin importar mayúsculas.
+          4 dígitos, por ejemplo 0482 · solo números.
         </p>
 
         {error ? <InlineAlert>{error}</InlineAlert> : null}

@@ -13,6 +13,7 @@ import type { LiveQuestion, QuestionRow } from '../api/schemas';
 import { AdminPageHeader, Notice, Panel, Pill, Switch, WinnersBadge } from '../components/AdminUi';
 import { tableClasses as t } from '../components/tableClasses';
 import { LiveStatusPill } from '../components/LiveStatusPill';
+import { PROJECTION_MODE_LABEL } from '@/lib/validation/schemas';
 import { ProjectionModeCard } from '../components/ProjectionModeCard';
 import { useProjectionMode } from '../hooks/useProjectionMode';
 import { QuestionResultsModal } from '../components/QuestionResultsModal';
@@ -78,10 +79,10 @@ export function LiveControlPage() {
       <ProjectionModeCard control={projection} />
 
       {/* Aviso inteligente (no bloqueante): votación abierta pero la proyección muestra la agenda. */}
-      {openQuestion && projection.showVoting === false ? (
+      {openQuestion && projection.mode !== null && projection.mode !== 'voting' ? (
         <div role="note" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-400 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-900">
-          <span>Hay una votación abierta, pero la proyección muestra el Orden del día.</span>
-          <Button variant="gold" size="sm" loading={projection.pending} onClick={() => void projection.setShowVoting(true)}>
+          <span>Hay una votación abierta, pero la proyección muestra {PROJECTION_MODE_LABEL[projection.mode]}.</span>
+          <Button variant="gold" size="sm" loading={projection.pending} onClick={() => void projection.setMode('voting')}>
             Mostrar votaciones
           </Button>
         </div>

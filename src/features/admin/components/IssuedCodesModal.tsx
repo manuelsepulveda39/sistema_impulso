@@ -5,6 +5,14 @@ import { Modal } from '@/components/ui/Modal';
 import type { IssuedCode } from '../api/schemas';
 import { useToast } from './toastContext';
 
+/**
+ * El código va como fórmula de texto ="0482": Excel lo muestra tal cual y NO se come el cero
+ * inicial (si se pega como número, "0482" pasaría a 482).
+ */
+function csvCode(code: string): string {
+  return `="${code}"`;
+}
+
 function csvCell(value: string | number): string {
   const s = String(value);
   return /[",;\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
@@ -14,7 +22,7 @@ function csvCell(value: string | number): string {
 function downloadCsv(codes: IssuedCode[]) {
   const stamp = new Date();
   const header = ['grupo', 'codigo', 'votos_habilitados', 'tipo', 'generado'];
-  const rows = codes.map((c) => [c.groupName, c.code, c.votesAllowed ?? '', c.kind === 'created' ? 'nuevo' : 'regenerado', stamp.toLocaleString('es-CO')]);
+  const rows = codes.map((c) => [c.groupName, csvCode(c.code), c.votesAllowed ?? '', c.kind === 'created' ? 'nuevo' : 'regenerado', stamp.toLocaleString('es-CO')]);
   const body = [header, ...rows].map((r) => r.map(csvCell).join(',')).join('\r\n');
   const blob = new Blob(['﻿' + body], { type: 'text/csv;charset=utf-8' }); // BOM: Excel abre bien las tildes
   const url = URL.createObjectURL(blob);
@@ -90,6 +98,10 @@ export function IssuedCodesModal({ codes, onClose }: { codes: IssuedCode[]; onCl
         <div role="alert" className="rounded-2xl bg-impulso-orange px-4 py-3 text-sm font-bold text-white">
           ⚠ Este código se muestra UNA SOLA VEZ. Al cerrar esta ventana no podrá recuperarse (solo regenerarse). Cópialo o descarga el CSV ahora.
         </div>
+        <p className="text-xs text-white/75">
+          Los códigos son de <strong>4 dígitos</strong> y pueden empezar por cero (p. ej. 0482): escríbelos siempre completos. En el CSV
+          van como <code>="0482"</code> para que Excel conserve el cero inicial.
+        </p>
 
         {single ? (
           <div className="space-y-3 text-center">
@@ -97,7 +109,7 @@ export function IssuedCodesModal({ codes, onClose }: { codes: IssuedCode[]; onCl
               <strong className="text-white">{single.groupName}</strong>
               {single.votesAllowed ? ` · ${single.votesAllowed} votos habilitados` : ''}
             </p>
-            <p className="rounded-2xl bg-white px-6 py-5 font-mono text-5xl font-black tracking-[0.2em] text-impulso-ink select-all">{single.code}</p>
+            <p className="rounded-2xl bg-white px-6 py-5 font-mono text-7xl font-black tracking-[0.35em] text-impulso-ink tabular-nums select-all">{single.code}</p>
             <Button variant="light" size="md" icon={<CopyIcon className="size-5" />} onClick={() => void copy(single.code)}>
               Copiar código
             </Button>
@@ -123,7 +135,7 @@ export function IssuedCodesModal({ codes, onClose }: { codes: IssuedCode[]; onCl
                   {codes.map((c) => (
                     <tr key={c.groupId} className="border-t border-neutral-100">
                       <td className="px-4 py-2 font-semibold">{c.groupName}</td>
-                      <td className="px-4 py-2 font-mono text-lg font-black tracking-widest select-all">{c.code}</td>
+                      <td className="px-4 py-2 font-mono text-2xl font-black tracking-[0.25em] tabular-nums select-all">{c.code}</td>
                       <td className="px-4 py-2">{c.votesAllowed}</td>
                     </tr>
                   ))}

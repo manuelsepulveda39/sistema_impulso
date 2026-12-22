@@ -57,7 +57,7 @@ export function GroupsPage() {
     <>
       <AdminPageHeader
         title="Grupos y códigos"
-        description="Cada delegación vota con un código único XXXX-XXXX. El código solo se muestra al crearlo o regenerarlo; en la base de datos se guarda su huella (HMAC), nunca el texto."
+        description="Cada delegación vota con un código único de 4 dígitos (p. ej. 0482). El código solo se muestra al crearlo o regenerarlo; en la base de datos se guarda su huella (HMAC), nunca el texto. Los grupos creados antes de la v0.9.0 (códigos de 8 caracteres) deben regenerarse: esos códigos ya no son aceptados."
         actions={
           <Button variant="gold" size="sm" icon={<PlusIcon className="size-4" />} onClick={() => setCreating(true)} disabled={votingOpen}>
             Crear grupos

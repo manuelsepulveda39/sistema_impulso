@@ -10,7 +10,10 @@ import { usePolling } from '@/lib/hooks/usePolling';
 import { supabaseAdmin } from '@/lib/supabaseAdmin';
 import { formatBogotaTime, formatElapsed } from '@/features/floor-queue/format';
 import * as floor from '../api/floorAdminApi';
+import { PROJECTION_MODE_LABEL } from '@/lib/validation/schemas';
 import { AdminPageHeader, Notice, Panel, Pill, Switch } from '../components/AdminUi';
+import { ProjectionModeCard } from '../components/ProjectionModeCard';
+import { useProjectionMode } from '../hooks/useProjectionMode';
 import { LiveStatusPill } from '../components/LiveStatusPill';
 import { tableClasses as t } from '../components/tableClasses';
 import { useAction } from '../hooks/useAction';
@@ -34,7 +37,12 @@ function useNow(active: boolean): number {
 export function FloorModerationPage() {
   const queue = usePolling(floor.getFloorQueue, { intervalMs: 3_000 });
   const { refresh } = queue;
-  const onSignal = useCallback(() => void refresh(), [refresh]);
+  const projection = useProjectionMode();
+  const { refresh: refreshProjection } = projection;
+  const onSignal = useCallback(() => {
+    void refresh();
+    void refreshProjection();
+  }, [refresh, refreshProjection]);
   const liveStatus = useLiveChannel(supabaseAdmin, { onSignal });
   const { run, isPending, pending } = useAction();
   const [confirmClear, setConfirmClear] = useState(false);
@@ -57,6 +65,18 @@ export function FloorModerationPage() {
         description="Moderación de la fila de intervenciones. El orden es el de llegada al servidor (queue_seq) y solo un grupo puede tener el micrófono a la vez."
         actions={<LiveStatusPill status={liveStatus} />}
       />
+
+      <ProjectionModeCard control={projection} compact />
+
+      {/* Aviso discreto: alguien tiene la palabra pero la proyección muestra otra cosa. */}
+      {queue.data?.speaking && projection.mode !== null && projection.mode !== 'floor_queue' ? (
+        <div role="note" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-sm font-semibold text-amber-900">
+          <span>Hay un grupo con la palabra, pero la proyección muestra {PROJECTION_MODE_LABEL[projection.mode]}.</span>
+          <Button variant="light" size="sm" loading={projection.pending} onClick={() => void projection.setMode('floor_queue')}>
+            Mostrar orden de la palabra
+          </Button>
+        </div>
+      ) : null}
 
       {queue.loading ? (
         <div className="flex justify-center py-16">

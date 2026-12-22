@@ -7,7 +7,7 @@
 | Sistema | Sistema IMPULSO |
 | Evento | Asamblea Nacional Rover — Scouts de Colombia / Red de Jóvenes - Scouts de Colombia |
 | Equipo | Comisión Regional de Proyectos — Región Antioquia Scout 2026 |
-| Fase actual | **Fases 1–5 implementadas** (producción `sistema_impulso` + staging permanente `tsdlzsizxqkgkiqeotqc`). **v0.8.0 — Fase 5: Pedir la palabra y Banco de proyectos** (migraciones 09–11) aplicada y probada **solo en staging**, pendiente aprobación para producción. **v0.7.0 — control de proyección y punto activo del Orden del día** (migración 08): aplicada en staging y en producción. **v0.6.0 — elecciones de múltiples ganadores** (migración 07): aplicada en staging y en producción ([§8.3](#83-migraciones-de-la-fase-1)). |
+| Fase actual | **v0.9.0 — Fases 0 a 5 construidas, probadas manualmente y listas.** Fase 6 (v0.9.0): proyección con 3 modos + códigos de grupo de **4 dígitos** (migración 12 + redespliegue de ambas Edge Functions), probada en **staging** `tsdlzsizxqkgkiqeotqc` y pendiente de aprobación para producción `sistema_impulso`. **Fase 7 (última): despliegue web en servidores de Scouts de Antioquia** ([§14.4](#144-despliegue)). |
 | Presupuesto de infraestructura | **$0 USD** (planes gratuitos que no entren en suspensión durante el evento) |
 | Zona horaria de referencia | `America/Bogota` (UTC−5). La base de datos guarda todo en `timestamptz` (UTC). |
 
@@ -236,8 +236,8 @@ features/<feature>/
 
 ### 7.2 Pantalla 2 — Ingreso de código (`/votar`)
 
-- Overlay/pantalla **"VOTACIONES"** con campo "Ingresa tu código de votación" y botón **INGRESAR**.
-- El campo normaliza la entrada: mayúsculas, sin espacios ni guiones, teclado apropiado (`autocapitalize="characters"`, `autocomplete="off"`, `inputmode` según formato del código).
+- Overlay/pantalla **"VOTACIONES"** con campo "Ingresa tu código de 4 dígitos" y botón **INGRESAR**.
+- **v0.9.0:** el código son **4 dígitos** (`0000`–`9999`, tratado siempre como texto: `0482` conserva el cero). Campo con `inputMode="numeric"`, `pattern="[0-9]*"`, `maxLength={4}`, `autoComplete="one-time-code"`; al escribir o pegar se eliminan los caracteres que no son dígitos. Zod exige `^[0-9]{4}$` antes de llamar al servidor.
 - El código se valida **en servidor** (Edge Function `validate-voter-code`). Si es válido, se guarda en `localStorage` (clave `impulso.voter.v1`, decisión D9):
   ```json
   { "token": "<opaco>", "groupName": "Región Antioquia Scout", "votesAllowed": 2, "expiresAt": "<ISO>" }
@@ -311,19 +311,20 @@ Lista pública de solo lectura de `agenda_items` ordenada por `display_order`, c
 - Multi-ganador: badge "Elección de X ganadores" con la votación abierta; en resultados, 1 columna hasta 6 opciones, 2 columnas de 7 a 14 y 3 columnas compactas desde 15 (p. ej. 20 candidatos + blanco), con las mismas escalas de §7.4 y los X más votados resaltados.
 - La pantalla obedece al estado del servidor (el admin decide qué se revela); controles discretos solo para pantalla completa y para recorrer resultados ya publicados.
 - Usa **las mismas RPCs públicas** que los votantes: la proyección nunca tiene acceso privilegiado.
-- **Modo de proyección (v0.7.0, `projection_settings.show_voting`, lo gobierna el switch «Mostrar votaciones» del admin):**
-  - `false` → **Orden del día**: punto `in_progress` en tipografía gigante (`start_label` + `title` + `description`) con la etiqueta **EN CURSO**; sin punto activo, espera limpia (*Sistema IMPULSO · Asamblea Nacional Rover* + logos). **Nunca** muestra preguntas, contadores ni resultados en este modo.
-  - `true` → **Votaciones**: votación abierta, resultados publicados o espera (con el punto en curso como contexto).
-  - Mientras no se conoce el modo (primera carga) se trata como `false`. Transición con *fade* al cambiar.
-  - Datos: `get_projection_state()` + `get_results_summary()`; Realtime con re-fetch al quedar `SUBSCRIBED` + polling de respaldo cada 3 s (pausado con la pestaña oculta).
+- **Modo de proyección (v0.9.0, `projection_settings.mode`):** la pantalla sigue el modo **estrictamente**:
+  - `agenda` → **Orden del día**: punto `in_progress` en tipografía gigante (`start_label` + `title` + `description`) con la etiqueta **EN CURSO**; sin punto activo, espera limpia (*Sistema IMPULSO · Asamblea Nacional Rover* + logos). **Nunca** muestra preguntas, contadores ni resultados.
+  - `voting` → **Votaciones**: votación abierta, resultados publicados o espera (con el punto en curso como contexto).
+  - `floor_queue` → **Orden de la palabra**: etiqueta «ORDEN DE LA PALABRA» con badge Abierta/Cerrada; «En el micrófono ahora» con el grupo en grande (o «Micrófono disponible»); los **primeros 5** en espera por `queue_seq` ASC, numerados #1–#5 (tarjetas `#461472`, número dorado `#c39551`, texto blanco); «+ N más en espera» si hay más de 5; vacío: «Nadie ha pedido la palabra aún». **Nunca** muestra datos de votaciones.
+  - Mientras no se conoce el modo (primera carga) se trata como `agenda`. Transición con *fade* al cambiar.
+  - Datos: `get_projection_state()` + `get_results_summary()` + `get_floor_queue_state(NULL)` (vista pública, sin token); Realtime (`projection_state`, `agenda`, `participation`/`question_state`, `floor_queue`, `floor_settings`) con re-fetch al quedar `SUBSCRIBED` + polling de respaldo cada 3 s (pausado con la pestaña oculta).
 
 ### 7.7 Panel administrador (`/admin`, desktop-first)
 
 | Sección | Funciones |
 |---|---|
-| **Orden del día** | CRUD de puntos, reordenamiento (subir/bajar), estado y horario opcional. **Un único punto «En curso»** (índice único en BD): botón «Activar en proyección» / badge «ACTIVO EN PROYECCIÓN» + «Finalizar»; el cambio de punto es atómico (`admin_set_active_agenda_item`) y el anterior pasa a *Realizado* o *Pendiente* según elija el operador. Acceso rápido al switch «Mostrar votaciones». |
-| **Control de proyección** | Switch **«Mostrar votaciones»** destacado en Control en vivo (`admin_set_projection_mode`): apagado → «Proyección mostrando: Orden del día» (con el punto activo); encendido → «Proyección mostrando: Votaciones». Aviso no bloqueante si hay una votación abierta y la proyección muestra el Orden del día, con botón rápido «Mostrar votaciones». Sincronizado entre admins por Realtime + polling 3 s. |
-| **Grupos / Delegaciones** | Nombre, `votes_allowed`, estado activo; generación masiva, regeneración individual, impresión/exportación (CSV/PDF imprimible) de códigos **en el momento de crearlos** (después no se pueden recuperar). |
+| **Orden del día** | CRUD de puntos, reordenamiento (subir/bajar), estado y horario opcional. **Un único punto «En curso»** (índice único en BD): botón «Activar en proyección» / badge «ACTIVO EN PROYECCIÓN» + «Finalizar»; el cambio de punto es atómico (`admin_set_active_agenda_item`) y el anterior pasa a *Realizado* o *Pendiente* según elija el operador. Acceso rápido al control de proyección (indicador + los dos botones). |
+| **Control de proyección** (v0.9.0) | Dos botones-interruptor **mutuamente excluyentes** (`aria-pressed`): **«Mostrar votaciones»** (`voting`) y **«Mostrar orden de la palabra»** (`floor_queue`); apagar el activo deja ambos apagados → `agenda`. Indicador siempre visible «Proyección mostrando: Orden del día / Votaciones / Orden de la palabra». Destacado en Control en vivo, mini control en Moderación de palabra y en Orden del día. Avisos no bloqueantes: votación abierta y `mode ≠ voting` → «Hay una votación abierta, pero la proyección muestra {modo}» + «Mostrar votaciones»; alguien con la palabra y `mode ≠ floor_queue` → aviso discreto + «Mostrar orden de la palabra». Cambio optimista con toast; sincronizado por Realtime `projection_state` (re-fetch al `SUBSCRIBED`) + polling 3 s. |
+| **Grupos / Delegaciones** | Nombre, `votes_allowed`, estado activo; generación masiva, regeneración individual, impresión/exportación (CSV) de códigos **en el momento de crearlos** (después no se pueden recuperar). v0.9.0: el modal de única vez muestra los 4 dígitos en grande; el CSV escribe el código como `="0482"` para que Excel conserve el cero inicial; aviso de que los grupos con códigos de 8 caracteres deben regenerarse. |
 | **Preguntas y opciones** | Crear, editar, eliminar. **Bloqueo estricto** de edición/eliminación si la pregunta tiene votos (lo impone la BD); si hubo un error en una pregunta con votos se **archiva** y se crea otra. Subida de foto opcional por opción (WebP comprimido → Storage). Ciclo de vida `draft → open → closed → archived` y botón explícito "Revelar resultados". |
 | **Monitoreo en vivo** | Participación X de Y por pregunta abierta, vía Realtime Broadcast. Sin conteos por opción mientras está abierta (el admin tampoco los ve en la UI hasta cerrar, para evitar filtraciones por pantalla compartida). |
 | **Pedir la palabra** (v0.8.0) | `/admin/pedir-la-palabra`: switch «Aceptar solicitudes» (Abierta/Cerrada), contador en espera, «Limpiar fila» (con confirmación), tarjeta «En el micrófono» con tiempo transcurrido y «Finalizar turno», botón grande «Dar palabra al siguiente», tabla «Cola en espera» (#, grupo, hora exacta del servidor, «Dar la palabra» / «Quitar») e «Historial reciente» del día. Realtime + polling 3 s. |
@@ -527,12 +528,13 @@ Lectura pública (RLS `SELECT` para `anon`), escritura solo admin.
 
 - **v0.7.0:** índice único parcial `agenda_items_single_active_uidx` → como máximo **un** punto `in_progress` (también contra escrituras directas del formulario: `23505`, que el frontend traduce como `AGENDA_ACTIVE_CONFLICT`). Trigger por sentencia `agenda_items_broadcast` → aviso Realtime `agenda` ante cualquier cambio.
 
-#### `projection_settings` (v0.7.0, fila única)
+#### `projection_settings` (v0.7.0, fila única; `mode` desde v0.9.0)
 
 | Columna | Tipo | Notas |
 |---|---|---|
 | `id` | smallint PK default 1 | CHECK (`id = 1`) |
-| `show_voting` | boolean not null default false | false = Orden del día; true = votaciones |
+| `mode` | text not null default `'agenda'` | **v0.9.0.** CHECK `mode IN ('agenda','voting','floor_queue')`. Fuente de verdad del modo de `/proyeccion`. |
+| `show_voting` | boolean **GENERATED ALWAYS AS (`mode = 'voting'`) STORED** | Compatibilidad: nunca se desincroniza ni se escribe. Dependencias revisadas: trigger `projection_settings_broadcast` (recreado), `get_projection_state()` (la sigue devolviendo), pgTAP 03 y el frontend (ahora leen `mode`). |
 | `updated_at` | timestamptz not null default now() | |
 
 RLS habilitado y **sin grants ni políticas**: nadie la lee ni la escribe directamente. Lectura pública solo vía `get_projection_state()`; escritura solo vía `admin_set_projection_mode()`. Trigger `projection_settings_broadcast` → aviso `projection_state`.
@@ -576,6 +578,7 @@ Lectura solo para admins (RLS); escritura solo desde RPCs.
 | `20261223120100_projects_bank.sql` | **v0.8.0** · Banco de proyectos: `pg_trgm`, `projects` (+ `search_text`, `objectives_excerpt`, CHECK de líderes/contactos), `project_images` (máx. 6), RLS, `admin_reorder_projects` / `admin_reorder_project_images`, bucket público `project-images` (512 KB, webp/jpeg/png) con escritura solo admin. **Solo staging.** |
 | `20261223120200_projects_bank_public_policies.sql` | **v0.8.0** · Corrección detectada por pgTAP: la política SELECT compartida llamaba a `is_admin()`, que `anon` no puede ejecutar (42501). Se separan las políticas de lectura por rol. **Solo staging.** |
 | `20261222120000_projection_agenda_control.sql` | **v0.7.0** · saneamiento + índice único parcial de punto `in_progress`, RPC `admin_set_active_agenda_item`, trigger de aviso `agenda`, tabla singleton `projection_settings` (RLS sin grants) + `get_projection_state` / `admin_set_projection_mode` + aviso `projection_state`. Aplicada en staging y en producción. |
+| `20261224120000_projection_modes_numeric_codes.sql` | **v0.9.0** · `projection_settings.mode` (3 modos) con `show_voting` generada; `admin_set_projection_mode(p_mode text)` (se **retira** la firma booleana); `get_projection_state()` y aviso `projection_state` con `mode`. Códigos de 4 dígitos: `validate_voter_code` recreada con **12 fallos/min y 50/h por IP** y alerta global `voter_login.failure_spike` en `audit_log` (≥ 60 fallos/min entre todas las IPs, una fila por minuto, sin bloqueo); índice `voter_login_attempts(window_start)`; `svc_taken_code_hashes()` (solo `service_role`). **Solo staging.** |
 
 El esquema `app_private` **no** está en `api.schemas`: PostgREST no lo expone.
 
@@ -653,14 +656,14 @@ El esquema `app_private` **no** está en `api.schemas`: PostgREST no lo expone.
 
 | Nombre | Tipo | Ejecuta | Descripción |
 |---|---|---|---|
-| `validate-voter-code` | Edge Function (`verify_jwt = false`) | público | `POST { code }`. Normaliza el código, calcula `HMAC(código)` y `HMAC(IP)` con `CODE_HMAC_SECRET` y llama a `validate_voter_code` con la clave privilegiada. Responde `{ ok, session: { token, groupName, votesAllowed, expiresAt } }` o `{ ok: false, error: { code, retryAfter? } }` (401 `INVALID_CODE`, 403 `GROUP_INACTIVE`, 429 `RATE_LIMITED` + `Retry-After`). |
+| `validate-voter-code` | Edge Function (`verify_jwt = false`) | público | `POST { code }` (v0.9.0: texto de exactamente 4 dígitos; otro formato → 401 `INVALID_CODE` **sin consultar la BD**; cada `INVALID_CODE` espera 300–400 ms). Normaliza el código, calcula `HMAC(código)` y `HMAC(IP)` con `CODE_HMAC_SECRET` y llama a `validate_voter_code` con la clave privilegiada. Responde `{ ok, session: { token, groupName, votesAllowed, expiresAt } }` o `{ ok: false, error: { code, retryAfter? } }` (401 `INVALID_CODE`, 403 `GROUP_INACTIVE`, 429 `RATE_LIMITED` + `Retry-After`). |
 | `validate_voter_code(p_code_hash, p_rate_key)` | RPC | **solo `service_role`** | Aplica el rate limit, busca el grupo por `code_hash`, verifica `is_active`, crea `voter_sessions` y retorna jsonb `{ ok, session_token, group_name, votes_allowed, expires_at }`. Devuelve los errores como datos (no excepciones) para que el intento fallido quede registrado. `REVOKE EXECUTE` a `anon`/`authenticated`: el rate limit y el HMAC no se pueden saltar. |
 | `get_voter_context(p_session_token)` | RPC | `anon` | Valida la sesión y devuelve `group_name`, `votes_allowed`, `session_expires_at` y `open_questions[]` con `votes_quota`, `votes_used`, `votes_remaining` y opciones (sin conteos). |
 | `cast_ballot(p_session_token, p_question_id, p_option_ids uuid[], p_client_request_id)` | RPC | `anon` | **v0.6.0.** Una papeleta completa, atómica e idempotente: 1 fila en `ballot_receipts` + `winners_count` filas en `votes` (n candidatos + x − n blancos). Valida NULL/duplicados/opción blanca/cantidad ([§10.2](#102-flujo-transaccional-de-cast_vote)). Responde solo datos del comprobante. |
 | `cast_vote(p_session_token, p_question_id, p_option_id, p_client_request_id)` | RPC | `anon` | Compatibilidad: con `winners_count = 1` delega en `cast_ballot` (opción blanca → `[]`); con `winners_count > 1` → `USE_CAST_BALLOT`. |
 | `logout_voter(p_session_token)` | RPC | `anon` | Marca `revoked_at` (silencioso si el token no existe). |
 | `get_results_summary(p_question_id uuid default null)` | RPC | `anon` | Preguntas `open`/`closed` con participación (`votes_cast` = papeletas, `votes_enabled`, `groups_voted`), `winners_count` y opciones (con `is_blank`); el campo `votes` por opción y `selections_cast` **solo** aparecen si `closed` y `results_visible` (publicadas: candidatos por votos DESC y blanco al final). Sirve a `/resultados` y `/proyeccion`. |
-| `get_projection_state()` | RPC | `anon` | **v0.7.0.** `{ show_voting, updated_at, active_agenda_item }` (punto `in_progress` o `null`). Sin datos de votos. |
+| `get_projection_state()` | RPC | `anon` | **v0.7.0 / v0.9.0.** `{ mode, show_voting, updated_at, active_agenda_item }` (`mode` ∈ `agenda`, `voting`, `floor_queue`; punto `in_progress` o `null`). Sin datos de votos. Los datos de la cola para `/proyeccion` salen de `get_floor_queue_state(NULL)`. |
 | `agenda_items` | `SELECT` directo con RLS | `anon` | Orden del día. |
 | `get_floor_queue_state(p_session_token default null)` | RPC | `anon` | **v0.8.0.** `{ is_open, server_now, session_valid, group_name, speaking{queue_seq, group_name, started_at, is_mine}, waiting_count, queue[{position, queue_seq, group_name, requested_at, is_mine}], my_request{id, queue_seq, status, position, requested_at, started_at} }`. `session_valid`: `null` sin token, `false` si no sirve. |
 | `request_floor(p_session_token, p_client_request_id)` | RPC | `anon` | **v0.8.0.** Idempotente → `{ ok, idempotent_replay, request{…, position} }`. Errores: `FLOOR_QUEUE_CLOSED`, `ALREADY_IN_QUEUE` (DETAIL = posición), `REQUEST_ID_CONFLICT`, errores de sesión. |
@@ -670,7 +673,7 @@ El esquema `app_private` **no** está en `api.schemas`: PostgREST no lo expone.
 ### 9.2 Administración
 
 **RPCs (usuario autenticado; cada una verifica `is_admin()` y lanza `NOT_ADMIN`):**
-`admin_open_question(id)`, `admin_close_question(id)`, `admin_set_results_visible(id, visible)`, `admin_archive_question(id, reason?)`, `admin_get_live_participation()`, `admin_get_question_results(id)` (solo `closed`/`archived`), `admin_revoke_group_sessions(group_id)`, `admin_reorder_agenda(ids[])`, `admin_reorder_questions(ids[])`, `admin_reorder_options(question_id, ids[])`, **v0.7.0:** `admin_set_active_agenda_item(item_id \| null, previous_status = 'done')` (atómica, serializada con *advisory lock*; `previous_status` ∈ `done`, `pending`; `null` solo desactiva) y `admin_set_projection_mode(show_voting)`. Ambas registran en `audit_log`. **v0.8.0:** `admin_get_floor_queue()` (`is_open`, `speaking`, `waiting` en orden de `queue_seq` con hora exacta del servidor, `history` = últimos 20 turnos `done`/`cancelled` del día en America/Bogota), `admin_set_floor_open(is_open)`, `admin_advance_floor_request(request_id, action)` con `action` ∈ `start_speaking` (cierra el turno anterior como `done` en la misma transacción; *advisory lock*), `mark_done`, `cancel` (errores `INVALID_FLOOR_ACTION`, `INVALID_FLOOR_TRANSITION`, `FLOOR_REQUEST_NOT_FOUND`), `admin_clear_floor_queue()` (`waiting`/`speaking` → `cancelled`), `admin_reorder_projects(ids[])` y `admin_reorder_project_images(project_id, ids[])`. Las de la fila registran en `audit_log`.
+`admin_open_question(id)`, `admin_close_question(id)`, `admin_set_results_visible(id, visible)`, `admin_archive_question(id, reason?)`, `admin_get_live_participation()`, `admin_get_question_results(id)` (solo `closed`/`archived`), `admin_revoke_group_sessions(group_id)`, `admin_reorder_agenda(ids[])`, `admin_reorder_questions(ids[])`, `admin_reorder_options(question_id, ids[])`, **v0.7.0:** `admin_set_active_agenda_item(item_id \| null, previous_status = 'done')` (atómica, serializada con *advisory lock*; `previous_status` ∈ `done`, `pending`; `null` solo desactiva) y `admin_set_projection_mode(p_mode text)` (**v0.9.0**: `agenda` \| `voting` \| `floor_queue`, otro valor → `INVALID_PROJECTION_MODE`; la firma booleana de v0.7.0 se retiró). Ambas registran en `audit_log`. **v0.8.0:** `admin_get_floor_queue()` (`is_open`, `speaking`, `waiting` en orden de `queue_seq` con hora exacta del servidor, `history` = últimos 20 turnos `done`/`cancelled` del día en America/Bogota), `admin_set_floor_open(is_open)`, `admin_advance_floor_request(request_id, action)` con `action` ∈ `start_speaking` (cierra el turno anterior como `done` en la misma transacción; *advisory lock*), `mark_done`, `cancel` (errores `INVALID_FLOOR_ACTION`, `INVALID_FLOOR_TRANSITION`, `FLOOR_REQUEST_NOT_FOUND`), `admin_clear_floor_queue()` (`waiting`/`speaking` → `cancelled`), `admin_reorder_projects(ids[])` y `admin_reorder_project_images(project_id, ids[])`. Las de la fila registran en `audit_log`.
 
 **CRUD directo con `supabase.from()` bajo RLS de admin:** agenda, `projects` y `project_images` (v0.8.0), preguntas y opciones (con los límites de columna y los triggers de §8.2), y `voter_groups` (solo `name`, `votes_allowed`, `is_active`; al leer, pedir columnas explícitas: `code_hash` no es legible y `select('*')` falla).
 
@@ -678,10 +681,10 @@ El esquema `app_private` **no** está en `api.schemas`: PostgREST no lo expone.
 
 | Acción | Cuerpo | Respuesta |
 |---|---|---|
-| Crear grupos (1–300, atómico) | `{ action: "create", groups: [{ name, votesAllowed, isActive? }] }` | `{ ok, groups: [{ id, name, votesAllowed, isActive, code: "ABCD-EFGH" }] }` |
+| Crear grupos (1–300, atómico) | `{ action: "create", groups: [{ name, votesAllowed, isActive? }] }` | `{ ok, groups: [{ id, name, votesAllowed, isActive, code: "0482" }] }` |
 | Regenerar código | `{ action: "regenerate", groupId }` | `{ ok, group: { id, name, codeVersion, revokedSessions, code } }` |
 
-La función valida **ella misma** el `Authorization: Bearer <access_token>` con `auth.getUser()`, exige fila activa en `admin_users` (RPC `svc_get_active_admin`) y, si `REQUIRE_ADMIN_MFA=true`, el claim `aal = aal2`. Luego llama a `svc_create_voter_groups` / `svc_regenerate_group_code` (solo `service_role`). Los códigos en claro se devuelven **una sola vez** con `Cache-Control: no-store`.
+La función valida **ella misma** el `Authorization: Bearer <access_token>` con `auth.getUser()`, exige fila activa en `admin_users` (RPC `svc_get_active_admin`) y, si `REQUIRE_ADMIN_MFA=true`, el claim `aal = aal2`. Luego llama a `svc_create_voter_groups` / `svc_regenerate_group_code` (solo `service_role`). **v0.9.0:** antes de generar lee `svc_taken_code_hashes()` y descarta todo candidato cuyo HMAC ya exista; si aun así PostgreSQL rechaza por `code_hash` (`23505` → `CODE_COLLISION`, p. ej. dos admins a la vez) vuelve a leer y reintenta hasta **25** veces; si se agota responde `409 CODE_SPACE_EXHAUSTED` o `500 CODE_COLLISION` (error controlado). Los códigos en claro se devuelven **una sola vez** con `Cache-Control: no-store`.
 
 ### 9.3 Códigos de error estables
 
@@ -718,11 +721,12 @@ Las RPCs lanzan `RAISE EXCEPTION '<CÓDIGO>' USING ERRCODE = 'P0001'` (a veces c
 | `GROUPS_LOCKED_DURING_VOTING` | Cambio de cupos/grupos con votación abierta (D6) | "Cierra la votación antes de modificar grupos o cupos." |
 | `GROUP_NAME_TAKEN` | Nombre de grupo repetido | "Ya existe un grupo con ese nombre." |
 | `GROUP_NOT_FOUND` | Grupo inexistente | "El grupo no existe." |
-| `CODE_COLLISION` | Colisión de hash al generar códigos (la función reintenta 3 veces) | "No se pudo generar el código, intenta de nuevo." |
+| `CODE_COLLISION` | Colisión de hash al generar códigos (v0.9.0: la función descarta hashes existentes y reintenta hasta 25 veces) | "No se pudo generar el código, intenta de nuevo." |
+| `CODE_SPACE_EXHAUSTED` | v0.9.0 · no quedan códigos de 4 dígitos libres para el lote pedido (9 988 asignables) | "No quedan códigos disponibles para tantos grupos." |
 | `IMMUTABLE_RECORD` | Intento de modificar votos/comprobantes | — (no debería verse en la UI) |
 | `INVALID_PREVIOUS_STATUS` | `p_previous_status` distinto de `done` / `pending` | "El punto anterior solo puede pasar a Realizado o Pendiente." |
 | `AGENDA_ITEM_NOT_FOUND` | El punto a activar no existe | "El punto del orden del día ya no existe. Recarga la lista." |
-| `INVALID_PROJECTION_MODE` | `show_voting` nulo | "Modo de proyección no válido." |
+| `INVALID_PROJECTION_MODE` | modo nulo o distinto de `agenda`, `voting`, `floor_queue` (v0.9.0) | "Modo de proyección no válido." |
 | `FLOOR_QUEUE_CLOSED` | v0.8.0 · la fila no acepta solicitudes | "La fila de palabra está cerrada por el momento." |
 | `ALREADY_IN_QUEUE` | v0.8.0 · el grupo ya tiene un turno activo (DETAIL = posición o `speaking`) | "Tu grupo ya está en la fila de palabra." (el cliente recarga y muestra el turno) |
 | `FLOOR_ALREADY_SPEAKING` | v0.8.0 · cancelar mientras se habla | "Ya tienes la palabra: el moderador cerrará tu turno al terminar." |
@@ -812,9 +816,9 @@ Garantías finales a nivel de BD, independientes de la lógica: `UNIQUE (questio
   - `participation` (trigger `AFTER INSERT` en `ballot_receipts`) → `{ question_id, votes_cast, votes_enabled, groups_voted }`;
   - `question_state` (trigger en cambios de `status`/`results_visible`) → `{ question_id, status, results_visible }`, para que la proyección dispare la revelación y luego pida `get_results_summary`;
   - **v0.7.0** `agenda` (trigger por sentencia en `agenda_items`: crear, editar texto, estado, reordenar, eliminar) → `{ active_item_id }`;
-  - **v0.7.0** `projection_state` (trigger en `projection_settings`) → `{ show_voting, updated_at }`;
+  - **v0.7.0 / v0.9.0** `projection_state` (trigger en `projection_settings`) → `{ mode, show_voting, updated_at }`;
   - **v0.8.0** `floor_queue` (trigger por sentencia en `floor_requests`) → `{ waiting_count, speaking_seq }` y `floor_settings` → `{ is_open, updated_at }`. **El payload es solo una pista:** se calcula dentro de cada transacción, así que con solicitudes simultáneas puede llegar desfasado o desordenado (en la prueba de 20 simultáneas el último aviso decía 17). El admin **no** usa esos números: cada aviso solo dispara un re-fetch de `admin_get_floor_queue()`.
-- Un cliente de supabase-js reutiliza **un canal por tópico**: cada página abre una sola suscripción a `impulso:public` y reparte los avisos (p. ej. `/proyeccion` refresca el modo ante `agenda`/`projection_state` y el resumen ante el resto).
+- Un cliente de supabase-js reutiliza **un canal por tópico**: cada página abre una sola suscripción a `impulso:public` y reparte los avisos (p. ej. `/proyeccion` refresca el modo ante `agenda`/`projection_state`, la cola ante `floor_queue`/`floor_settings` y el resumen ante el resto).
 - **Nunca** se emiten conteos por opción. Como el contenido es público, el tópico es público (`private = false`): suscribirse requiere solo la Publishable key. Si en el futuro se emiten datos sensibles, crear un tópico privado con políticas RLS sobre `realtime.messages` restringidas a `is_admin()`.
 - `realtime.send` se ejecuta dentro de un bloque que captura errores: **si Realtime falla, el voto no se revierte**.
 - Si hay degradación de Realtime, todos los clientes siguen funcionando por polling: **Realtime es una mejora, no una dependencia**.
@@ -843,18 +847,28 @@ Garantías finales a nivel de BD, independientes de la lógica: `UNIQUE (questio
 
 ### 12.3 Códigos de votación
 
-- Generados con CSPRNG, alfabeto sin caracteres ambiguos (sin `O/0`, `I/1/L`), p. ej. `ABCDEFGHJKMNPQRSTUVWXYZ23456789` (31 símbolos). Con 8 caracteres ≈ 8,5 × 10¹¹ combinaciones (formato final en [§16](#16-decisiones-abiertas--por-confirmar)).
-- Se almacenan como **HMAC-SHA256 con pepper secreto** (no SHA-256 simple): es determinista (permite búsqueda indexada por `code_hash`) y, si la base se filtrara, sin el pepper no se pueden probar códigos por fuerza bruta offline. No se usa bcrypt/argon2 con sal por fila porque impediría la búsqueda directa.
-- Normalización idéntica en generación y validación (mayúsculas, sin espacios/guiones/puntos). Se presentan como `XXXX-XXXX`.
-- Mensaje firmado: `HMAC-SHA256(CODE_HMAC_SECRET, "voter-code:v1:" + código)`; IP: `HMAC-SHA256(CODE_HMAC_SECRET, "login-ip:" + ip)`. Implementado una sola vez en `supabase/functions/_shared/codes.ts`. **Cambiar el secreto o el prefijo invalida todos los códigos emitidos.**
+- **v0.9.0: 4 dígitos numéricos (`0000`–`9999`), siempre como texto** (`0482` conserva el cero inicial en BD, API, CSV y pantalla). Generados con CSPRNG (`crypto.getRandomValues`) y muestreo por rechazo sin sesgo de módulo; **nunca** se asignan los triviales `0000`, `1111`…`9999`, `1234`, `4321` (9 988 códigos asignables).
+- Se almacenan como **HMAC-SHA256 con pepper secreto** (`CODE_HMAC_SECRET`, obligatorio): determinista (búsqueda indexada por `code_hash`) y, si la base se filtrara, sin el pepper no se pueden probar códigos offline. No se usa bcrypt/argon2 con sal por fila porque impediría la búsqueda directa.
+- Normalización idéntica en generación y validación: se quitan los espacios y se exige `^[0-9]{4}$` (sin letras, guiones ni otras longitudes). Los códigos de 8 caracteres anteriores quedan rechazados por formato: **tras desplegar v0.9.0 hay que regenerar los códigos de todos los grupos existentes.**
+- Mensaje firmado: `HMAC-SHA256(CODE_HMAC_SECRET, "voter-code:v1:" + código)`; IP: `HMAC-SHA256(CODE_HMAC_SECRET, "login-ip:" + ip)`. Implementado una sola vez en `supabase/functions/_shared/codes.ts` (pruebas: `codes.test.ts`). Se conserva el prefijo `v1`: el cambio de formato ya invalida los códigos viejos y no hace falta rotar el secreto. **Cambiar el secreto o el prefijo invalida todos los códigos emitidos.**
 - Regenerar un código incrementa `code_version` e invalida todas las sesiones del grupo.
 
-### 12.4 Rate limiting
+### 12.4 Código de 4 dígitos: riesgo aceptado y controles compensatorios (v0.9.0)
 
-- Implementado en `validate_voter_code` (llamada solo desde la Edge Function `validate-voter-code`): por `HMAC(IP)`, **solo cuentan los intentos fallidos**, máximo **20 por minuto y 100 por hora**. Respuesta `RATE_LIMITED` con `retry_after` (y cabecera `Retry-After`). Los umbrales son constantes en la RPC y se ajustan tras la Fase 4.
-- **Riesgo de NAT compartida:** en el auditorio muchos celulares pueden salir por la **misma IP pública** (Wi-Fi del evento). Por eso los ingresos correctos no consumen cupo y los umbrales son holgados: la defensa principal es la entropía del código (31⁸ ≈ 8,5 × 10¹¹ combinaciones para ~100 códigos válidos).
-- La IP se toma del primer valor de `x-forwarded-for`, que un atacante podría falsificar para rotar de bucket. Se acepta porque el rate limit es una defensa secundaria; no usarlo como única protección.
-- `cast_vote` no necesita rate limit fuerte: exige un token válido y el cupo es finito.
+**Riesgo aceptado.** 10 000 combinaciones es poco frente a los 8,5 × 10¹¹ del formato anterior: con ~100–300 grupos activos, un intento al azar acierta con probabilidad ~1–3 %. La comisión lo acepta por usabilidad (dictado en voz alta, teclado numérico, entrega en sala) y porque un código solo permite votar el cupo del grupo durante la jornada. Se compensa con:
+
+| Control | Dónde | Valor |
+|---|---|---|
+| Formato estricto | `validate-voter-code` | `^[0-9]{4}$`; otro formato → `INVALID_CODE` sin consultar la BD |
+| Retraso en fallos | `validate-voter-code` | 300–400 ms (con jitter) en **cada** `INVALID_CODE`; los ingresos válidos no esperan |
+| Rate limit por IP (solo fallos) | `validate_voter_code` | **12 por minuto y 50 por hora** por `HMAC(IP)`; `RATE_LIMITED` + `Retry-After` |
+| Alerta global | `validate_voter_code` | ≥ **60 fallos/min** entre todas las IPs → `audit_log` `voter_login.failure_spike` (`{minute, failures, threshold}`, una fila por minuto). **No** bloquea ni añade latencia a los ingresos válidos |
+| HMAC con pepper | BD | un volcado de `voter_groups` no permite recuperar códigos |
+| Operación | runbook | códigos entregados el día del evento; regeneración inmediata ante sospecha de filtración (revoca sesiones) |
+
+- **Por qué 12/50:** un barrido de las 10 000 combinaciones desde una IP tardaría ≥ 200 h al ritmo de 50/h, mientras que en un auditorio con Wi-Fi compartido (muchos celulares tras **una** IP pública) los ingresos correctos no consumen cupo y 12 errores por minuto cubren a varias delegaciones equivocándose a la vez. **Plan B** si el Wi-Fi del evento se bloquea por errores ajenos: usar **datos móviles** (otra IP) o esperar el `Retry-After` (< 1 min); la mesa puede ingresar el código en un celular propio.
+- La IP se toma del primer valor de `x-forwarded-for`, que un atacante podría falsificar para rotar de bucket: por eso existe la alerta **global** (no depende de la IP) y el retraso por intento.
+- `cast_vote` / `cast_ballot` no necesitan rate limit fuerte: exigen un token válido y el cupo es finito.
 
 ### 12.5 Alcance real del voto secreto
 
@@ -913,7 +927,7 @@ Otras pautas: mobile-first, áreas táctiles ≥ 44×44 px, foco visible, `prefe
 |---|---|
 | Local | `supabase start` (Docker) + `npm run dev`. Datos de `seed.sql`. |
 | Staging *(permanente)* | Proyecto Supabase gratuito separado (`sistema-impulso-stress`): prueba de estrés, ensayos y primer destino de toda migración/función nueva antes de producción. |
-| Producción | Proyecto Supabase del evento + Cloudflare Pages desde la rama `main`. |
+| Producción | Proyecto Supabase del evento (`sistema_impulso`) + frontend estático en los **servidores web de Scouts de Antioquia** (alternativas: Cloudflare Pages / Vercel). |
 
 > El plan gratuito de Supabase limita el número de proyectos activos por organización; verificar disponibilidad para staging + producción.
 
@@ -946,14 +960,14 @@ Referencias aproximadas que **cambian con el tiempo** y deben confirmarse en la 
 
 ### 14.4 Despliegue
 
-- Frontend: Cloudflare Pages conectado a GitHub; `main` → producción, ramas → *preview deployments*. Variables `VITE_*` configuradas en el panel del hosting.
+- **Frontend (Fase 7, última):** `npm run build` → `dist/` publicado en los servidores web de Scouts de Antioquia (Nginx, Apache/cPanel o IIS) con HTTPS, **fallback SPA** a `/index.html`, cabeceras equivalentes a `public/_headers` (nosniff, `Referrer-Policy`, `X-Frame-Options: DENY` + `frame-ancestors 'none'`, caché inmutable en `/assets/*`, `index.html` sin caché larga), `ALLOWED_ORIGINS` con el dominio real y **prueba de humo** en ese dominio (recarga de cada ruta, login de votante con 4 dígitos, `/admin`, `/proyeccion` en los 3 modos, sin errores CORS). Configuraciones de ejemplo en el README. Variables de build: solo `VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY`. Alternativas opcionales: Cloudflare Pages (`_redirects`/`_headers` incluidos) o Vercel (`vercel.json`).
 - Base de datos: migraciones con Supabase CLI (`npx supabase db push --remote`; en el CLI v3 sin `--remote` apunta a la BD local) desde una máquina de confianza; nunca cambios manuales en el dashboard sin migración equivalente. Revisar antes con `npx supabase db push --remote --dry-run`.
 - Edge Functions (la configuración de `supabase/config.jsonc` se aplica al desplegar):
   ```bash
   npx supabase functions deploy validate-voter-code --no-verify-jwt   # votantes sin cuenta
   npx supabase functions deploy admin-manage-group-code               # verify_jwt = true
   ```
-  `--no-verify-jwt` es redundante con `"verify_jwt": false` del config, pero explícito. Si tras desplegar el gateway rechazara tokens válidos de admin (401 "Invalid JWT", posible con claves de firma asimétricas), redesplegar `admin-manage-group-code` con `--no-verify-jwt`: la función ya valida el token y `admin_users` por sí misma.
+  `--no-verify-jwt` es redundante con `"verify_jwt": false` del config, pero explícito. **v0.9.0:** la migración 12 y **ambas** funciones se despliegan juntas (la función nueva de grupos usa `svc_taken_code_hashes()`; la migración retira la firma booleana del modo de proyección que usaba el panel anterior). En el CLI 3.7 conviene añadir `--use-api` (empaqueta en el servidor, sin Docker). Si tras desplegar el gateway rechazara tokens válidos de admin (401 "Invalid JWT", posible con claves de firma asimétricas), redesplegar `admin-manage-group-code` con `--no-verify-jwt`: la función ya valida el token y `admin_users` por sí misma.
 - Secretos: `npx supabase secrets set NOMBRE=valor` (no se suben al repo). `CODE_HMAC_SECRET` ya está configurado en la nube.
 - **Congelamiento de cambios** (*freeze*) al menos 48 h antes del evento; solo correcciones críticas.
 
@@ -983,18 +997,20 @@ Para desarrollo local: `supabase/functions/.env` (copiado de `.env.example`, ign
 | Fase | Entregables | Criterio de salida |
 |---|---|---|
 | **Fase 0 — Contrato técnico** ✅ | `ARCHITECTURE.md` + `README.md` | Documento revisado por la comisión; decisiones abiertas críticas resueltas o asumidas explícitamente. |
-| **Fase 1 — Base de datos Supabase** ✅ *(desplegada 2026-12-18; prueba E2E en la nube 38/39, el fallo restante es el arranque en frío de Realtime, ver §11)* | Migraciones SQL (tablas, constraints, índices, triggers), RLS, buckets y políticas de Storage, RPCs `validate_voter_code`, `cast_vote`, `get_results_summary`, `get_voter_context`, `logout_voter` y RPCs de admin del ciclo de vida, Edge Functions `validate-voter-code` y `admin-manage-group-code`, `seed.sql`, tipos generados. **Pruebas pgTAP:** doble voto, exceso de cupo, idempotencia por `client_request_id`, opción de otra pregunta, pregunta no abierta, ocultamiento de conteos mientras está abierta, RLS de `anon` sobre cada tabla sensible, bloqueo de edición con votos. | `supabase test db` en verde. Prueba de concurrencia básica (N transacciones paralelas del mismo grupo) sin votos por encima del cupo. |
-| **Fase 2 — MVP votantes** ✅ *(implementada 2026-12-18; falta prueba en celulares reales)* | Pantallas 1 a 4 fieles al diseño, Orden del día de solo lectura, sesión en `localStorage` (D9), polling con pausa en segundo plano, mapeo de errores. | Flujo completo probado en celulares Android/iOS de gama baja y en red 3G/4G simulada; bundle inicial objetivo < 200 KB gzip. |
-| **Fase 3 — Admin + Proyección** 🔧 *(implementada 2026-12-18: 51/51 comprobaciones del panel contra la nube; falta prueba manual en navegador y proyector)* | `/admin` desktop-first (agenda, grupos y códigos, preguntas/opciones con WebP, ciclo de vida, revelar resultados, monitoreo en vivo) y `/proyeccion` 16:9 con contador y revelación animada. | Ensayo completo de una sesión de votación de punta a punta con proyector real. |
-| **Fase 4 — Prueba de estrés (obligatoria)** | Script en `scripts/stress/` (k6, Artillery o Node con concurrencia controlada) contra **staging**. | Ver criterios abajo. **Sin Fase 4 aprobada no se usa el sistema en la asamblea.** |
-| **Fase 5 — Pedir la palabra y Banco de proyectos (v0.8.0)** | Fila FIFO de intervenciones con moderación; banco de proyectos con listado paginado, búsqueda, detalle con galería y CRUD admin. | pgTAP 39/39 (palabra) + 24/24 (proyectos) y regresión 33/33 + 41/41 + 36/36 en staging; en vivo 20 solicitudes simultáneas (20 `queue_seq` únicos, FIFO exacto, 5 reintentos idempotentes) + 18 proyectos `[PRUEBA]` (paginación 12 + 5, búsqueda sin tildes, Storage full + thumb). Pendiente: «Evalua el Efecto WOW». |
+| **Fase 1 — Base de datos Supabase** ✅ *probada manualmente* | Migraciones SQL (tablas, constraints, índices, triggers), RLS, buckets y políticas de Storage, RPCs de votante y de admin, Edge Functions `validate-voter-code` y `admin-manage-group-code`, `seed.sql`, tipos generados, pgTAP. | `supabase test db` en verde; concurrencia básica sin votos sobre el cupo. |
+| **Fase 2 — MVP votantes** ✅ *probada manualmente* | Pantallas 1 a 4 fieles al diseño, papeleta multi-voto y multi-ganador (v0.6.0), Orden del día, sesión en `localStorage` (D9), polling con pausa en segundo plano, mapeo de errores. | Flujo completo en celulares; bundle inicial objetivo < 200 KB gzip (actual ≈ 111 KB gzip de JS principal). |
+| **Fase 3 — Admin + Proyección** ✅ *probada manualmente* | `/admin` desktop-first y `/proyeccion` 16:9; control de proyección y punto activo del Orden del día (v0.7.0). | Ensayo de punta a punta con proyector. |
+| **Fase 4 — Prueba de estrés (obligatoria)** ✅ | `scripts/stress-test.mjs` contra **staging** (60×2, 150×2, multi-ganador 40×2). | Aprobada: sin errores no controlados, conteos exactos. **Repetir con la versión final antes del evento.** |
+| **Fase 5 — Pedir la palabra y Banco de proyectos (v0.8.0)** ✅ *probada manualmente* | Fila FIFO de intervenciones con moderación; banco de proyectos con listado, búsqueda, detalle con galería y CRUD admin. | pgTAP 39/39 + 24/24; 20 solicitudes simultáneas en vivo con FIFO exacto. Pendiente: «Evalua el Efecto WOW» (D10). |
+| **Fase 6 — v0.9.0: proyección 3 modos + códigos de 4 dígitos** 🔧 | Migración 12, `_shared/codes.ts` + ambas Edge Functions, `ProjectionModeCard` con dos botones excluyentes, pantalla «Orden de la palabra» en `/proyeccion`, campo numérico de 4 dígitos, CSV con ceros, docs y runbook. | En staging: pgTAP 01–06 **215/215**, Deno 6/6, en vivo **45/45** (formatos, ceros, retraso, regeneración, rate limit 429, 3 modos + Realtime, top 5 + «+ 2 más»). Pendiente: producción + regenerar códigos. |
+| **Fase 7 — Despliegue web en servidores de Scouts de Antioquia** (última) | `dist/` en el servidor institucional con fallback SPA, cabeceras, HTTPS y `ALLOWED_ORIGINS` ([§14.4](#144-despliegue)). | Prueba de humo en el dominio real + ensayo general en sala; congelamiento 48 h antes del evento. |
 
 **Escenarios de la prueba de estrés (Fase 4):**
 
 1. 200–500 peticiones simultáneas a `cast_vote` desde grupos distintos.
 2. Múltiples peticiones **en paralelo con el mismo código/sesión** (simula varios celulares de una delegación).
 3. Reintentos con el **mismo `client_request_id`** (simula mala señal).
-4. Códigos inválidos en ráfaga contra `validate-voter-code` (verifica rate limiting sin bloquear tráfico legítimo de la misma IP).
+4. Códigos inválidos en ráfaga contra `validate-voter-code` (verifica rate limiting —12/min, 50/h por IP desde v0.9.0— sin bloquear tráfico legítimo de la misma IP).
 5. Polling simultáneo de `get_results_summary` desde todos los clientes simulados durante la votación.
 
 **Criterios de aceptación:**
@@ -1014,7 +1030,7 @@ Para desarrollo local: `supabase/functions/.env` (copiado de `.env.example`, ign
 |---|---|---|---|---|
 | D1 | **Voto secreto vs. voto nominal** | Secreto por defecto (`votes` sin grupo). | Voto nominal requiere `option_id` en `ballot_receipts` (o FK de `votes` al grupo) y otra política de visibilidad. | **Fase 1** |
 | D2 | **Número de asistentes/grupos simultáneos** y si un código puede usarse desde **varios celulares a la vez** | Sí se permite; `FOR UPDATE` serializa con seguridad. | Si se exige un solo dispositivo: invalidar sesiones previas al crear una nueva. Afecta umbrales de rate limit y dimensionamiento Realtime. | Fase 1 |
-| D3 | **Formato de códigos** (longitud, alfabeto, política de regeneración) | 8 caracteres, alfabeto sin ambigüedad, presentados como `XXXX-XXXX`; regeneración solo por admin con invalidación de sesiones. | Afecta entropía, umbrales de rate limit y diseño de impresión. | Fase 1 |
+| D3 | **Formato de códigos** | ✅ **Resuelta (v0.9.0): 4 dígitos numéricos** como texto, sin triviales; regeneración solo por admin con invalidación de sesiones; riesgo aceptado con controles compensatorios ([§12.4](#124-código-de-4-dígitos-riesgo-aceptado-y-controles-compensatorios-v090)). | Volver a un formato largo solo exige cambiar `_shared/codes.ts`, el campo del votante y regenerar códigos. | — |
 | D4 | **Regla de `votes_allowed`**: solo por grupo o con tope por pregunta | **Implementado de forma opcional:** `questions.max_votes_per_group` (NULL = solo cupo del grupo). | Si nunca se usa, basta dejarlo en NULL. | Confirmar uso en Fase 3 |
 | D5 | **¿Una sola pregunta abierta a la vez?** | **Implementado: sí** (índice único parcial `questions_single_open_uidx`). | Si hay varias simultáneas, la papeleta necesita selector de pregunta y la proyección un modo multi-pregunta. | Fase 1 |
 | D6 | **Cambios de grupos/cupos con una pregunta abierta** | **Implementado:** bloqueados por trigger (`GROUPS_LOCKED_DURING_VOTING`); regenerar códigos sí está permitido. | Si se requiere flexibilidad: tabla `question_group_quotas` congelada por pregunta. | Fase 1 |
@@ -1025,7 +1041,7 @@ Para desarrollo local: `supabase/functions/.env` (copiado de `.env.example`, ign
 | D11 | **Paleta HEX oficial, tipografías y assets** (SVG/WebP finales) | Tokens aproximados de [§13](#13-guía-visual-tokens-provisionales). | Ajuste de tokens Tailwind; posible cambio de colores de texto por contraste. | Fase 2 |
 | D12 | **Visibilidad de preguntas archivadas** | No se muestran al público. | Ajustar RPC y CHECK de `results_visible`. | Fase 2 |
 | D13 | **Contenido de `/proyeccion` sin pregunta activa** | ✅ **Implementado:** logos + punto «En curso» del orden del día + instrucción para votar. | Solo UI. | Fase 3 |
-| D14 | **Hosting definitivo** (Cloudflare Pages vs. Vercel) | Cloudflare Pages. | Configuración de cabeceras y despliegue. | Fase 2 |
+| D14 | **Hosting definitivo** | ✅ **Servidores web de Scouts de Antioquia** (Fase 7); Cloudflare Pages / Vercel como alternativas. | Configuración de fallback SPA y cabeceras según el servidor (README). | Fase 7 |
 | D15 | **Conectividad del recinto** (Wi-Fi del evento, cobertura móvil, NAT compartida) | Desconocida. | Umbrales de rate limit, intervalo de polling y plan de contingencia (p. ej. mesa de votación asistida). | Fase 4 |
 
 ---
@@ -1040,6 +1056,7 @@ Para desarrollo local: `supabase/functions/.env` (copiado de `.env.example`, ign
 | 2026-12-18 | 0.3.0 | Fase 2: SPA de votantes (Vite 8, React 19, React Router 7, Tailwind 4, Zod 4, supabase-js 2). D9 resuelta a `localStorage`; voto pendiente persistido para reintentos idempotentes; rutas con carga diferida; tokens en `src/index.css`; assets provisionales en `src/assets/`. | Comisión Regional de Proyectos — Región Antioquia Scout 2026 |
 | 2026-12-18 | 0.4.0 | Fase 3: panel `/admin` desktop-first (login Supabase Auth + verificación `is_admin()`/`admin_users`; control en vivo con `admin_get_live_participation`; preguntas/opciones con foto WebP ≤600 px en `option-images` y borrado de archivos sin uso; grupos y códigos de única vez con CSV en memoria; orden del día) y `/proyeccion` 16:9 (espera / abierta / resultados, Realtime + re-fetch al suscribirse + polling 3 s). Clientes Supabase separados: público sin sesión y admin con `storageKey` `impulso-admin-auth`. Ajustes al contrato: la RPC de monitoreo es `admin_get_live_participation` (no `get_admin_live_stats`); `question_options` no tiene `description`; revelar/ocultar solo en `closed` (archivar fuerza `results_visible=false`); crear grupos queda bloqueado con votación abierta (regenerar sí). | Comisión Regional de Proyectos — Región Antioquia Scout 2026 |
 | 2026-12-18 | 0.5.0 | Fase 4: preparación de Cloudflare Pages (`_redirects`, `_headers`, runbook) y prueba de estrés real en staging (60×2 y 150×2, sin errores). Identidad visual oficial en las pantallas de votantes. `tsdlzsizxqkgkiqeotqc` queda como staging permanente. | Comisión Regional de Proyectos — Región Antioquia Scout 2026 |
+| 2026-12-21 | 0.9.0 | **Previa al despliegue web.** Fases 0–5 marcadas como probadas manualmente; fases reordenadas: la **Fase 7 (última) es el despliegue web en servidores de Scouts de Antioquia** (Cloudflare/Vercel quedan como alternativas). **Proyección con 3 modos** (migración 12): `projection_settings.mode` ∈ `agenda`/`voting`/`floor_queue`, `show_voting` generada, `admin_set_projection_mode(p_mode text)` (firma booleana retirada), `get_projection_state`/aviso `projection_state` con `mode`; admin con dos botones excluyentes «Mostrar votaciones» / «Mostrar orden de la palabra» y avisos; `/proyeccion` con pantalla «Orden de la palabra» (micrófono + top 5 + «+ N más»). **Códigos de grupo de 4 dígitos** (D3 resuelta) con controles compensatorios: formato estricto sin consultar la BD, retraso de 300–400 ms en cada fallo, rate limit 12/min y 50/h por IP, alerta global ≥ 60 fallos/min en `audit_log`, generación sin triviales que evita hashes existentes (`svc_taken_code_hashes`) con hasta 25 reintentos. Staging: pgTAP 215/215, Deno 6/6, en vivo 45/45. | Comisión Regional de Proyectos — Región Antioquia Scout 2026 |
 | 2026-12-21 | 0.8.0 | **Fase 5: Pedir la palabra y Banco de proyectos** (migraciones 09–11, solo staging). Fila FIFO por `queue_seq` con idempotencia, un turno activo por grupo y un solo micrófono; moderación con «Dar la palabra» atómico. Banco de proyectos con `search_text` sin tildes (pg_trgm), extracto generado, CHECK de líderes/contactos, máx. 6 imágenes, bucket `project-images`. Migración 11 corrige la política SELECT de `anon` (no puede ejecutar `is_admin()`). Frontend: `/pedir-la-palabra`, `/banco-proyectos`, `/banco-proyectos/:id`, `/admin/pedir-la-palabra`, `/admin/proyectos` en chunks lazy. | Comisión Regional de Proyectos — Región Antioquia Scout 2026 |
 | 2026-12-21 | 0.7.0 | **Control de proyección y Orden del día activo** (migración 08, solo staging): un único punto `in_progress` (índice único + `admin_set_active_agenda_item` atómica), `projection_settings` + `get_projection_state` / `admin_set_projection_mode`, avisos Realtime `agenda` y `projection_state`. `/proyeccion` obedece a «Mostrar votaciones» (Orden del día vs. votaciones); admin con switch, aviso de votación abierta no proyectada y acciones «Activar en proyección» / «Finalizar». Inicio en escritorio sin scroll (tamaños en `vh`), trama continua sin costuras, logo Red de Jóvenes recortado. Evento renombrado a **Asamblea Nacional Rover**. pgTAP 33/33 + 41/41 + 36/36 y prueba Realtime en vivo 27/27 en staging. | Comisión Regional de Proyectos — Región Antioquia Scout 2026 |
 | 2026-12-21 | 0.6.0 | **Elecciones de múltiples ganadores** (migración 07, solo staging): `winners_count`, `is_blank`, RPC `cast_ballot` (papeleta completa con blancos automáticos), `cast_vote` delegado / `USE_CAST_BALLOT`, `selections_cast` en resultados, nuevos códigos de error (§9.3). Frontend: papeleta multi-selección con confirmación, resultados y proyección con escalas papeletas/selecciones y layout de 1–3 columnas, admin con "Cantidad de ganadores por voto" y gestión de "Voto en blanco". pgTAP 33/33 + 41/41 y estrés multi-ganador 47/47 en staging. | Comisión Regional de Proyectos — Región Antioquia Scout 2026 |

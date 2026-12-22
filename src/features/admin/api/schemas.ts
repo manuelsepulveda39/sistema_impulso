@@ -131,7 +131,7 @@ export const CreatedGroupsResponseSchema = z.object({
       name: z.string(),
       votesAllowed: z.number().int(),
       isActive: z.boolean(),
-      code: z.string(),
+      code: z.string().regex(/^[0-9]{4}$/),
     }),
   ),
 });
@@ -144,7 +144,7 @@ export const RegeneratedCodeResponseSchema = z.object({
     name: z.string(),
     codeVersion: z.number().int(),
     revokedSessions: z.number().int(),
-    code: z.string(),
+    code: z.string().regex(/^[0-9]{4}$/),
   }),
 });
 

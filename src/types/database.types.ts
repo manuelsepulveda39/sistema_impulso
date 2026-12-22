@@ -256,18 +256,21 @@ export type Database = {
       projection_settings: {
         Row: {
           id: number
-          show_voting: boolean
+          mode: string
+          show_voting: boolean | null
           updated_at: string
         }
         ComputedFields: never
         Insert: {
           id?: number
-          show_voting?: boolean
+          mode?: string
+          show_voting?: never
           updated_at?: string
         }
         Update: {
           id?: number
-          show_voting?: boolean
+          mode?: string
+          show_voting?: never
           updated_at?: string
         }
         Relationships: []
@@ -592,10 +595,7 @@ export type Database = {
         Returns: Json
       }
       admin_set_floor_open: { Args: { p_is_open: boolean }; Returns: Json }
-      admin_set_projection_mode: {
-        Args: { p_show_voting: boolean }
-        Returns: Json
-      }
+      admin_set_projection_mode: { Args: { p_mode: string }; Returns: Json }
       admin_set_results_visible: {
         Args: { p_question_id: string; p_visible: boolean }
         Returns: Json
@@ -643,6 +643,10 @@ export type Database = {
       svc_regenerate_group_code: {
         Args: { p_actor_id: string; p_code_hash: string; p_group_id: string }
         Returns: Json
+      }
+      svc_taken_code_hashes: {
+        Args: Record<PropertyKey, never>
+        Returns: string[]
       }
       validate_voter_code: {
         Args: { p_code_hash: string; p_rate_key: string }

@@ -8,7 +8,7 @@ import { env } from '@/lib/env';
 import { AppError, fromPostgrestError, toAppErrorCode } from '@/lib/errors';
 import { OPTION_IMAGES_BUCKET } from '@/lib/storage';
 import { parseOrThrow, REQUEST_TIMEOUT_MS } from '@/lib/rpc';
-import { ProjectionStateSchema, type ProjectionState } from '@/lib/validation/schemas';
+import { ProjectionModeSchema, ProjectionStateSchema, type ProjectionMode, type ProjectionState } from '@/lib/validation/schemas';
 import { supabaseAdmin as db } from '@/lib/supabaseAdmin';
 import { newRequestId } from '@/lib/uuid';
 import type { CompressedImage } from '@/lib/imageCompression';
@@ -341,5 +341,5 @@ export async function getProjectionState(): Promise<ProjectionState> {
   return unwrap(ProjectionStateSchema, await db.rpc('get_projection_state').abortSignal(timeout()));
 }
 
-export const setProjectionMode = (showVoting: boolean) =>
-  adminRpc(z.object({ show_voting: z.boolean(), updated_at: z.string() }), 'admin_set_projection_mode', { p_show_voting: showVoting });
+export const setProjectionMode = (mode: ProjectionMode) =>
+  adminRpc(z.object({ mode: ProjectionModeSchema, updated_at: z.string() }).loose(), 'admin_set_projection_mode', { p_mode: mode });

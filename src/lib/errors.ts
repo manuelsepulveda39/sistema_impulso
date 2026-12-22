@@ -41,6 +41,7 @@ const SERVER_CODES = [
   'GROUP_NOT_FOUND',
   'DUPLICATE_NAME_IN_BATCH',
   'CODE_COLLISION',
+  'CODE_SPACE_EXHAUSTED',
   'IMMUTABLE_RECORD',
   'INVALID_PREVIOUS_STATUS',
   'AGENDA_ITEM_NOT_FOUND',
@@ -136,7 +137,7 @@ export function fromPostgrestError(error: PostgrestError, status: number): AppEr
 const MESSAGES: Partial<Record<AppErrorCode, string>> = {
   NETWORK: 'Sin conexión con el servidor. Revisa tu señal o el Wi-Fi e inténtalo de nuevo.',
   TIMEOUT: 'El servidor tardó demasiado en responder. Inténtalo de nuevo.',
-  INVALID_CODE: 'El código no es válido. Verifícalo con tu delegación.',
+  INVALID_CODE: 'El código no es válido. Son 4 dígitos: verifícalo con tu delegación.',
   INVALID_SESSION: 'Tu sesión ya no es válida. Ingresa tu código de nuevo.',
   SESSION_EXPIRED: 'Tu sesión expiró. Ingresa tu código de nuevo.',
   GROUP_INACTIVE: 'Este código está deshabilitado. Comunícate con la mesa técnica.',
@@ -175,6 +176,7 @@ const MESSAGES: Partial<Record<AppErrorCode, string>> = {
   GROUP_NOT_FOUND: 'El grupo ya no existe. Recarga la lista.',
   DUPLICATE_NAME_IN_BATCH: 'Hay nombres repetidos en la lista.',
   CODE_COLLISION: 'No se pudo generar un código único. Inténtalo de nuevo.',
+  CODE_SPACE_EXHAUSTED: 'No quedan códigos de 4 dígitos disponibles para tantos grupos. Desactiva o elimina grupos que no se usen.',
   IMMUTABLE_RECORD: 'Los votos y comprobantes no se pueden modificar ni eliminar.',
   AGENDA_ACTIVE_CONFLICT:
     'Ya hay otro punto «En curso». Usa «Activar en proyección» para cambiar de punto (el anterior pasa a Realizado o Pendiente).',

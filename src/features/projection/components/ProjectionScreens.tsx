@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { brandAssets } from '@/assets';
 import { optionPercent, selectionsTotal, splitOptions } from '@/lib/results';
 import { optionImageUrl } from '@/lib/storage';
-import type { AgendaItem, ResultOption, ResultQuestion } from '@/lib/validation/schemas';
+import type { AgendaItem, FloorQueueState, ResultOption, ResultQuestion } from '@/lib/validation/schemas';
 
 const num = new Intl.NumberFormat('es-CO');
 const pct = new Intl.NumberFormat('es-CO', { style: 'percent', maximumFractionDigits: 1 });
@@ -92,6 +92,89 @@ export function AgendaScreen({ item }: { item: AgendaItem }) {
         <img src={logos.scoutsColombia.src} alt={logos.scoutsColombia.alt} className="h-[7cqh] w-auto" />
         <img src={logos.redJovenes.src} alt={logos.redJovenes.alt} className="h-[6cqh] w-auto" />
         <img src={logos.antioquiaScout.src} alt={logos.antioquiaScout.alt} className="h-[7cqh] w-auto" />
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------
+// Orden de la palabra (mode = 'floor_queue'): quién habla + primeros 5 en espera.
+// NUNCA muestra preguntas, contadores ni resultados de votaciones.
+// ---------------------------------------------------------------------
+const FLOOR_VISIBLE = 5;
+
+export function FloorQueueScreen({ state }: { state: FloorQueueState | null }) {
+  const speaking = state?.speaking ?? null;
+  const waiting = [...(state?.queue ?? [])].sort((a, b) => a.queue_seq - b.queue_seq);
+  const visible = waiting.slice(0, FLOOR_VISIBLE);
+  const waitingCount = Math.max(state?.waiting_count ?? 0, waiting.length);
+  const more = waitingCount - visible.length;
+  const isOpen = state?.is_open ?? false;
+
+  return (
+    <div className="flex size-full flex-col">
+      <StageHeader />
+      <div className="flex min-h-0 flex-1 flex-col gap-[2cqh] px-[5cqw] pt-[1.6cqh] pb-[3.5cqh]">
+        <div className="flex items-center gap-[1.4cqw]">
+          <p className="font-display text-[2.4cqw] tracking-wide text-impulso-gold uppercase text-shadow-soft">Orden de la palabra</p>
+          {state ? (
+            <p
+              className={
+                isOpen
+                  ? 'rounded-full border-[0.15cqw] border-impulso-lime px-[1.2cqw] py-[0.5cqh] text-[1.2cqw] font-extrabold text-impulso-lime uppercase'
+                  : 'rounded-full border-[0.15cqw] border-white/50 px-[1.2cqw] py-[0.5cqh] text-[1.2cqw] font-extrabold text-white/70 uppercase'
+              }
+            >
+              {isOpen ? 'Abierta' : 'Cerrada'}
+            </p>
+          ) : null}
+        </div>
+
+        {/* En el micrófono */}
+        <section
+          aria-label="En el micrófono ahora"
+          className={
+            speaking
+              ? 'shrink-0 rounded-[1.6cqw] border-[0.3cqw] border-impulso-orange bg-impulso-purple-dark/90 px-[3cqw] py-[2.2cqh] shadow-card'
+              : 'shrink-0 rounded-[1.6cqw] border-[0.2cqw] border-dashed border-white/40 bg-black/20 px-[3cqw] py-[2.2cqh]'
+          }
+        >
+          <p className="flex items-center gap-[0.9cqw] text-[1.6cqw] font-extrabold tracking-wide text-impulso-gold uppercase">
+            {speaking ? <span className="size-[1.1cqw] animate-pulse rounded-full bg-impulso-orange" aria-hidden="true" /> : null}
+            {speaking ? 'En el micrófono ahora' : 'Micrófono disponible'}
+          </p>
+          <p
+            className={
+              speaking
+                ? 'mt-[0.6cqh] line-clamp-2 pb-[0.4cqh] text-[4.4cqw] leading-[1.15] font-extrabold break-words text-white text-shadow-soft'
+                : 'mt-[1cqh] text-[2.6cqw] font-bold text-white/70'
+            }
+          >
+            {speaking ? speaking.group_name : 'Esperando al siguiente grupo'}
+          </p>
+        </section>
+
+        {/* En espera */}
+        <section aria-label="En espera" className="flex min-h-0 flex-1 flex-col gap-[1.2cqh]">
+          <p className="shrink-0 text-[1.5cqw] font-extrabold tracking-wide text-white/80 uppercase">En espera</p>
+          {visible.length === 0 ? (
+            <p className="grid flex-1 place-items-center rounded-[1.4cqw] bg-black/20 text-[2.4cqw] font-bold text-white/75">
+              {speaking ? 'No hay más grupos en espera' : 'Nadie ha pedido la palabra aún'}
+            </p>
+          ) : (
+            <ol className="flex min-h-0 flex-col gap-[1cqh] overflow-hidden">
+              {visible.map((r, i) => (
+                <li key={r.queue_seq} className="flex shrink-0 items-center gap-[1.8cqw] rounded-[1.2cqw] bg-[#461472] px-[2cqw] py-[0.9cqh] shadow-card">
+                  <span className="w-[4.5cqw] font-display text-[2.5cqw] leading-none text-impulso-gold">#{i + 1}</span>
+                  <span className="min-w-0 flex-1 truncate text-[2.3cqw] leading-tight font-extrabold text-white">{r.group_name}</span>
+                </li>
+              ))}
+            </ol>
+          )}
+          {more > 0 ? (
+            <p className="shrink-0 text-center text-[1.9cqw] font-extrabold text-impulso-gold">+ {num.format(more)} más en espera</p>
+          ) : null}
+        </section>
       </div>
     </div>
   );

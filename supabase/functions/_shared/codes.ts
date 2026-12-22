@@ -1,51 +1,65 @@
 // Sistema IMPULSO · Códigos de votación y HMAC.
-// Contrato: ARCHITECTURE.md §12.3 (formato provisional D3: 8 caracteres, XXXX-XXXX).
+// Contrato: ARCHITECTURE.md §12.3 (v0.9.0: 4 dígitos numéricos, 0000–9999).
 //
 // IMPORTANTE: los prefijos de dominio ("voter-code:v1:", "login-ip:") y la
 // normalización deben ser idénticos en TODAS las funciones y en seed.sql.
-// Cambiarlos invalida todos los códigos ya emitidos.
+// El código se maneja SIEMPRE como texto: "0482" conserva el cero inicial.
+//
+// Riesgo aceptado: 10.000 combinaciones. Controles compensatorios:
+//   · HMAC-SHA256 con CODE_HMAC_SECRET (un volcado de la BD no permite probar códigos offline);
+//   · exclusión de códigos triviales (0000, 1111…9999, 1234, 4321);
+//   · rate limit por IP 12 fallos/min y 50/h + alerta global (validate_voter_code);
+//   · retraso fijo con jitter en cada INVALID_CODE (validate-voter-code);
+//   · códigos entregados el día del evento y regenerables al instante.
 
-/** Alfabeto sin caracteres ambiguos (sin O/0, I/1/L). 31 símbolos. */
-export const CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
-export const CODE_LENGTH = 8;
+export const CODE_LENGTH = 4;
+export const CODE_RE = /^[0-9]{4}$/;
+
+/** Secuencias triviales que nunca se asignan (fáciles de adivinar o de "probar primero"). */
+export const TRIVIAL_CODES: ReadonlySet<string> = new Set([
+  "0000", "1111", "2222", "3333", "4444", "5555", "6666", "7777", "8888", "9999", "1234", "4321",
+]);
 
 const CODE_DOMAIN = "voter-code:v1:";
 const IP_DOMAIN = "login-ip:";
 const encoder = new TextEncoder();
 
-/** Mayúsculas, sin espacios ni guiones. Devuelve null si la entrada no es texto razonable. */
+/**
+ * Quita espacios y devuelve el código solo si son EXACTAMENTE 4 dígitos.
+ * No acepta letras, guiones ni otras longitudes (los códigos viejos de 8 caracteres
+ * quedan rechazados aquí mismo, sin consultar la BD).
+ */
 export function normalizeCode(input: unknown): string | null {
-  if (typeof input !== "string") return null;
-  const normalized = input.toUpperCase().replace(/[\s\-_.]/g, "");
-  if (normalized.length === 0 || normalized.length > 32) return null;
-  return normalized;
+  if (typeof input !== "string" || input.length > 32) return null;
+  const compact = input.replace(/\s+/g, "");
+  return CODE_RE.test(compact) ? compact : null;
 }
 
 export function isWellFormedCode(code: string): boolean {
-  if (code.length !== CODE_LENGTH) return false;
-  for (const ch of code) if (!CODE_ALPHABET.includes(ch)) return false;
-  return true;
+  return CODE_RE.test(code);
 }
 
-/** Código aleatorio con CSPRNG y muestreo por rechazo (sin sesgo de módulo). */
-export function generateCode(length = CODE_LENGTH): string {
-  const limit = 256 - (256 % CODE_ALPHABET.length);
-  let out = "";
-  while (out.length < length) {
-    const bytes = crypto.getRandomValues(new Uint8Array(length * 2));
-    for (const b of bytes) {
-      if (b < limit) {
-        out += CODE_ALPHABET[b % CODE_ALPHABET.length];
-        if (out.length === length) break;
-      }
+/**
+ * Código de 4 dígitos con CSPRNG y muestreo por rechazo sin sesgo de módulo:
+ * se toma un Uint16 (0–65535) y solo se aceptan valores < 60000 (múltiplo de 10.000).
+ * Nunca devuelve un código trivial ni uno de `exclude`.
+ */
+export function generateCode(exclude?: ReadonlySet<string>): string {
+  const limit = 60_000; // 65536 - (65536 % 10000)
+  for (;;) {
+    const values = crypto.getRandomValues(new Uint16Array(16));
+    for (const v of values) {
+      if (v >= limit) continue;
+      const code = String(v % 10_000).padStart(CODE_LENGTH, "0");
+      if (TRIVIAL_CODES.has(code) || exclude?.has(code)) continue;
+      return code;
     }
   }
-  return out;
 }
 
-/** Presentación para imprimir: ABCD-EFGH. */
+/** Presentación: el código tal cual (4 dígitos, como texto). */
 export function formatCode(code: string): string {
-  return code.length === 8 ? `${code.slice(0, 4)}-${code.slice(4)}` : code;
+  return code;
 }
 
 const keyCache = new Map<string, Promise<CryptoKey>>();
@@ -79,3 +93,30 @@ export function codeHash(secret: string, normalizedCode: string): Promise<string
 export function rateLimitKey(secret: string, ip: string): Promise<string> {
   return hmacHex(secret, IP_DOMAIN + ip);
 }
+
+/**
+ * Genera `count` códigos distintos cuyo hash NO esté en `takenHashes` (hashes ya guardados
+ * en voter_groups). Cada candidato se descarta si su HMAC ya existe: evita colisiones de
+ * entrada sin calcular las 10.000 combinaciones. Devuelve [{ code, hash }].
+ */
+export async function generateFreeCodes(
+  secret: string,
+  count: number,
+  takenHashes: ReadonlySet<string>,
+): Promise<Array<{ code: string; hash: string }>> {
+  if (count + takenHashes.size > ASSIGNABLE_CODES) throw new Error("CODE_SPACE_EXHAUSTED");
+  const out: Array<{ code: string; hash: string }> = [];
+  const used = new Set<string>();
+  let guard = 0;
+  while (out.length < count) {
+    if (++guard > count * 200 + 20_000) throw new Error("CODE_SPACE_EXHAUSTED");
+    const code = generateCode(used);
+    used.add(code);
+    const hash = await codeHash(secret, code);
+    if (!takenHashes.has(hash)) out.push({ code, hash });
+  }
+  return out;
+}
+
+/** Códigos asignables (10.000 menos triviales). */
+export const ASSIGNABLE_CODES = 10_000 - TRIVIAL_CODES.size;

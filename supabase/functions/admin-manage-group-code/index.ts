@@ -13,17 +13,24 @@
 // POST { action: "create", groups: [{ name, votesAllowed, isActive? }] }   (1..300)
 // POST { action: "regenerate", groupId }
 //
+// v0.9.0 · Códigos de 4 dígitos (texto, conserva ceros: "0482"). Con 10.000 combinaciones
+// las colisiones son probables con 100+ grupos, así que:
+//   1. se leen los hashes ya asignados (svc_taken_code_hashes) y se descartan de entrada;
+//   2. si aun así PostgreSQL rechaza por code_hash (23505 → CODE_COLLISION, p. ej. dos admins
+//      creando a la vez), se vuelve a leer y se reintenta hasta 25 veces;
+//   3. si se agota: 409 CODE_SPACE_EXHAUSTED / 500 CODE_COLLISION (error controlado).
+//
 // Variables: SUPABASE_URL, clave privilegiada (ver _shared/env.ts), CODE_HMAC_SECRET,
 //            ALLOWED_ORIGINS (opcional), REQUIRE_ADMIN_MFA (opcional).
 // =====================================================================
 import "@supabase/functions-js/edge-runtime.d.ts";
 import { ConfigError, getCodeHmacSecret, requireAdminMfa } from "../_shared/env.ts";
 import { errorResponse, json, preflight, readJsonBody } from "../_shared/http.ts";
-import { codeHash, formatCode, generateCode } from "../_shared/codes.ts";
+import { formatCode, generateFreeCodes } from "../_shared/codes.ts";
 import { createServiceClient } from "../_shared/supabase.ts";
 
 const MAX_GROUPS_PER_REQUEST = 300;
-const MAX_COLLISION_RETRIES = 3;
+const MAX_COLLISION_RETRIES = 25;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const STATUS_BY_RPC_ERROR: Record<string, number> = {
@@ -107,6 +114,25 @@ function parseGroups(raw: unknown): GroupInput[] {
   });
 }
 
+/** Hashes de los códigos ya asignados (para no generarlos de nuevo). */
+async function loadTakenHashes(): Promise<Set<string>> {
+  const { data, error } = await createServiceClient().rpc("svc_taken_code_hashes");
+  if (error) {
+    console.error("svc_taken_code_hashes error:", error.code, error.message);
+    throw new HttpError(500, "INTERNAL_ERROR");
+  }
+  return new Set((data as string[] | null) ?? []);
+}
+
+async function freeCodes(secret: string, count: number) {
+  try {
+    return await generateFreeCodes(secret, count, await loadTakenHashes());
+  } catch (err) {
+    if (err instanceof Error && err.message === "CODE_SPACE_EXHAUSTED") throw new HttpError(409, "CODE_SPACE_EXHAUSTED");
+    throw err;
+  }
+}
+
 function rpcFailure(error: { code?: string; message: string; details?: string | null }): HttpError {
   const status = STATUS_BY_RPC_ERROR[error.message];
   if (status) return new HttpError(status, error.message, error.details ? { detail: error.details } : {});
@@ -116,13 +142,8 @@ function rpcFailure(error: { code?: string; message: string; details?: string | 
 
 async function createGroups(actorId: string, groups: GroupInput[], secret: string) {
   for (let attempt = 1; attempt <= MAX_COLLISION_RETRIES; attempt++) {
-    const codes = new Set<string>();
-    while (codes.size < groups.length) codes.add(generateCode());
-    const codeList = [...codes];
-    const payload = await Promise.all(groups.map(async (g, i) => ({
-      ...g,
-      code_hash: await codeHash(secret, codeList[i]),
-    })));
+    const codes = await freeCodes(secret, groups.length);
+    const payload = groups.map((g, i) => ({ ...g, code_hash: codes[i].hash }));
 
     const { data, error } = await createServiceClient().rpc("svc_create_voter_groups", {
       p_actor_id: actorId,
@@ -137,7 +158,7 @@ async function createGroups(actorId: string, groups: GroupInput[], secret: strin
       name: row.name,
       votesAllowed: row.votes_allowed,
       isActive: row.is_active,
-      code: formatCode(codeList[i]),
+      code: formatCode(codes[i].code),
     }));
   }
   throw new HttpError(500, "CODE_COLLISION");
@@ -148,11 +169,11 @@ async function regenerateCode(actorId: string, groupId: unknown, secret: string)
     throw new HttpError(400, "INVALID_REQUEST", { field: "groupId" });
   }
   for (let attempt = 1; attempt <= MAX_COLLISION_RETRIES; attempt++) {
-    const code = generateCode();
+    const [{ code, hash }] = await freeCodes(secret, 1);
     const { data, error } = await createServiceClient().rpc("svc_regenerate_group_code", {
       p_actor_id: actorId,
       p_group_id: groupId,
-      p_code_hash: await codeHash(secret, code),
+      p_code_hash: hash,
     });
     if (error?.message === "CODE_COLLISION") continue;
     if (error) throw rpcFailure(error);

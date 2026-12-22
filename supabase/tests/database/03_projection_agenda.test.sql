@@ -1,6 +1,7 @@
 -- =====================================================================
 -- Sistema IMPULSO · Pruebas pgTAP · Proyección y punto activo del Orden del día
 -- Contrato: ARCHITECTURE.md §7.7 (projection_settings / admin_set_active_agenda_item)
+-- v0.9.0: admin_set_projection_mode(p_mode text); show_voting es columna generada.
 -- Ejecutar:  npx supabase test db        (requiere `supabase start` / Docker)
 -- Todo corre dentro de una transacción que se revierte al final.
 -- =====================================================================
@@ -38,7 +39,7 @@ select ok(exists(select 1 from pg_trigger where tgname = 'agenda_items_broadcast
 select ok(exists(select 1 from pg_trigger where tgname = 'projection_settings_broadcast' and not tgisinternal),
   'projection_settings emite aviso Realtime');
 select is((select count(*)::int from public.projection_settings), 1, 'projection_settings tiene exactamente 1 fila');
-select throws_ok($$ insert into public.projection_settings (id, show_voting) values (2, true) $$,
+select throws_ok($$ insert into public.projection_settings (id, mode) values (2, 'voting') $$,
   '23514', null, 'projection_settings es singleton (id = 1)');
 
 -- ---------------------------------------------------------------------
@@ -120,16 +121,16 @@ select throws_ok(
 -- ---------------------------------------------------------------------
 -- projection_settings: solo admins modifican (vía RPC)
 -- ---------------------------------------------------------------------
-select throws_ok($$ update public.projection_settings set show_voting = true $$,
+select throws_ok($$ update public.projection_settings set mode = 'voting' $$,
   '42501', null, 'ni siquiera un admin escribe la tabla directamente');
-select is(public.admin_set_projection_mode(true) ->> 'show_voting', 'true',
-  'admin_set_projection_mode(true) activa las votaciones');
+select is(public.admin_set_projection_mode('voting') ->> 'show_voting', 'true',
+  'admin_set_projection_mode(''voting'') activa las votaciones');
 reset role;
 
 set local role anon;
 select throws_ok($$ select * from public.projection_settings $$,
   '42501', null, 'anon no lee la tabla projection_settings');
-select throws_ok($$ select public.admin_set_projection_mode(false) $$,
+select throws_ok($$ select public.admin_set_projection_mode('agenda') $$,
   '42501', null, 'anon no puede ejecutar admin_set_projection_mode');
 select is(public.get_projection_state() ->> 'show_voting', 'true',
   'get_projection_state() es público y refleja show_voting = true');
@@ -139,15 +140,15 @@ reset role;
 
 do $do$ begin perform set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-0000000003a2","role":"authenticated"}', true); end $do$;
 set local role authenticated;
-select throws_ok($$ select public.admin_set_projection_mode(false) $$,
+select throws_ok($$ select public.admin_set_projection_mode('agenda') $$,
   'P0001', 'NOT_ADMIN', 'usuario autenticado que no es admin no cambia la proyección');
 reset role;
 
 do $do$ begin perform set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-0000000003a1","role":"authenticated"}', true); end $do$;
 set local role authenticated;
 select throws_ok($$ select public.admin_set_projection_mode(null) $$,
-  'P0001', 'INVALID_PROJECTION_MODE', 'show_voting NULL → INVALID_PROJECTION_MODE');
-select lives_ok($$ select public.admin_set_projection_mode(false) $$, 'admin vuelve a Orden del día');
+  'P0001', 'INVALID_PROJECTION_MODE', 'modo NULL → INVALID_PROJECTION_MODE');
+select lives_ok($$ select public.admin_set_projection_mode('agenda') $$, 'admin vuelve a Orden del día');
 reset role;
 
 select is((public.get_projection_state() ->> 'show_voting')::boolean, false,
